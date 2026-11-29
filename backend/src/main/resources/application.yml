@@ -1,0 +1,41 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/resellerbutik
+    username: reseller
+    password: reseller
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 8MB
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: 8080
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-change-this-secret-key-32b!!}
+    access-minutes: 15
+    refresh-days: 14
+  owner:
+    username: ${APP_OWNER_USERNAME:owner}
+    password: ${APP_OWNER_PASSWORD:owner123}
+  storage:
+    dir: ${STORAGE_DIR:storage/photos}
+  zone: Asia/Makassar
+  cors:
+    origins: ${CORS_ORIGINS:http://localhost:5173}
+  cookie:
+    secure: false

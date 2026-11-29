@@ -1,0 +1,99 @@
+package id.resellerbutik.user;
+
+import id.resellerbutik.common.ApiException;
+import id.resellerbutik.common.AuthUser;
+import id.resellerbutik.common.Text;
+import id.resellerbutik.domain.Role;
+import id.resellerbutik.domain.UserAccount;
+import id.resellerbutik.repo.UserAccountRepository;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserService {
+
+    private final UserAccountRepository users;
+    private final PasswordEncoder passwordEncoder;
+
+    public UserService(UserAccountRepository users, PasswordEncoder passwordEncoder) {
+        this.users = users;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserDtos.UserView> list() {
+        return users.findAllByOrderByNameAsc().stream().map(UserService::toView).toList();
+    }
+
+    @Transactional
+    public UserDtos.UserView createStaff(UserDtos.CreateUserRequest request) {
+        return toView(create(request, Role.STAFF, null));
+    }
+
+    @Transactional
+    public UserDtos.UserView createBoutiqueUser(UUID boutiqueId, UserDtos.CreateUserRequest request) {
+        if (users.existsByBoutiqueId(boutiqueId)) {
+            throw ApiException.bad("Butik ini sudah punya akun.");
+        }
+        return toView(create(request, Role.BOUTIQUE, boutiqueId));
+    }
+
+    @Transactional
+    public UserDtos.UserView setActive(UUID id, boolean active, AuthUser actor) {
+        if (actor.id().equals(id) && !active) {
+            throw ApiException.bad("Tidak bisa menonaktifkan akun sendiri.");
+        }
+        UserAccount user = users.findById(id).orElseThrow(() -> ApiException.notFound("Pengguna tidak ditemukan."));
+        if (user.getRole() == Role.OWNER) {
+            throw ApiException.bad("Akun pemilik tidak bisa diubah di sini.");
+        }
+        user.setActive(active);
+        return toView(user);
+    }
+
+    public UserAccount create(UserDtos.CreateUserRequest request, Role role, UUID boutiqueId) {
+        String username = normalizeUsername(request.username());
+        if (users.existsByUsername(username)) {
+            throw ApiException.bad("Nama pengguna sudah dipakai.");
+        }
+        if (request.password() == null || request.password().length() < 8 || request.password().length() > 200) {
+            throw ApiException.bad("Kata sandi 8 sampai 200 karakter.");
+        }
+        if (request.password().equalsIgnoreCase(username)) {
+            throw ApiException.bad("Kata sandi tidak boleh sama dengan nama pengguna.");
+        }
+        String name = Text.blankToNull(request.name());
+        if (name == null || name.length() > 120) {
+            throw ApiException.bad("Nama wajib diisi.");
+        }
+        UserAccount user = new UserAccount();
+        user.setUsername(username);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setName(name);
+        user.setRole(role);
+        user.setBoutiqueId(boutiqueId);
+        user.setActive(true);
+        return users.save(user);
+    }
+
+    private String normalizeUsername(String raw) {
+        String username = Text.blankToNull(raw);
+        if (username == null || !username.matches("[a-zA-Z0-9._-]{3,80}")) {
+            throw ApiException.bad("Nama pengguna 3-80 karakter: huruf, angka, titik, atau garis.");
+        }
+        return username;
+    }
+
+    static UserDtos.UserView toView(UserAccount user) {
+        return new UserDtos.UserView(
+                user.getId(),
+                user.getUsername(),
+                user.getName(),
+                user.getRole(),
+                user.getBoutiqueId(),
+                user.isActive());
+    }
+}

@@ -1,0 +1,291 @@
+package id.resellerbutik;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Base64;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+@Testcontainers
+@SpringBootTest
+@AutoConfigureMockMvc
+class ResellerFlowTest {
+
+    private static final byte[] PNG = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+    private static final ZoneId ZONE = ZoneId.of("Asia/Makassar");
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry registry) {
+        registry.add("app.storage.dir", () -> "build/test-photos");
+    }
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void moneyRulesCancelCreditAndBoutiqueIsolation() throws Exception {
+        MvcResult firstLogin = loginResult("owner", "owner123");
+        String refresh = refreshValue(firstLogin);
+        MvcResult rotated = mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", refresh)))
+                .andExpect(status().isOk())
+                .andReturn();
+        mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", refresh)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", refreshValue(rotated))))
+                .andExpect(status().isUnauthorized());
+
+        String token = token(loginResult("owner", "owner123"));
+        LocalDate today = LocalDate.now(ZONE);
+        String soldAt = today.atTime(12, 0).atZone(ZONE).toInstant().toString();
+
+        String fixedId = createBoutique(token, Map.of("name", "Butik A", "settlementType", "FIXED_COST"));
+        String splitId = createBoutique(token, Map.of(
+                "name", "Butik B",
+                "settlementType", "REVENUE_SPLIT",
+                "sharePercent", 70));
+
+        String fixedItem = createItem(token, fixedId, "150000", "100000", "Kemeja");
+        String splitItem = createItem(token, splitId, "200000", null, "Celana");
+        mockMvc.perform(post("/api/items/" + fixedItem + "/sell")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("soldPrice", 150000, "soldAt", soldAt))))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/items/" + splitItem + "/sell")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("soldPrice", 200000, "soldAt", soldAt))))
+                .andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/finance/expenses")
+                        .param("amount", "10000")
+                        .param("category", "Ongkir")
+                        .param("spentOn", today.toString())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        JsonNode summary = summary(token, today);
+        assertMoney(summary, "profit", "100000.00");
+        assertMoney(summary, "cashBalance", "340000.00");
+        assertMoney(summary, "totalDebt", "240000.00");
+
+        mockMvc.perform(post("/api/finance/payments")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "boutiqueId", fixedId,
+                                "amount", 100000,
+                                "paidOn", today.toString()))))
+                .andExpect(status().isOk());
+        summary = summary(token, today);
+        assertMoney(summary, "profit", "100000.00");
+        assertMoney(summary, "cashBalance", "240000.00");
+        assertMoney(summary, "totalDebt", "140000.00");
+
+        mockMvc.perform(post("/api/items/" + fixedItem + "/cancel")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"disposition\":\"RESTOCK\"}"))
+                .andExpect(status().isOk());
+        summary = summary(token, today);
+        assertMoney(summary, "profit", "50000.00");
+        assertMoney(summary, "cashBalance", "90000.00");
+        assertMoney(summary, "totalDebt", "140000.00");
+
+        String covered = createItem(token, fixedId, "80000", "30000", "Rok");
+        mockMvc.perform(post("/api/items/" + covered + "/sell")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("soldPrice", 80000, "soldAt", soldAt))))
+                .andExpect(status().isOk());
+        summary = summary(token, today);
+        assertMoney(summary, "profit", "100000.00");
+        assertMoney(summary, "cashBalance", "170000.00");
+        assertMoney(summary, "totalDebt", "140000.00");
+
+        JsonNode debts = json(get("/api/finance/debts").header("Authorization", "Bearer " + token));
+        JsonNode fixedDebt = findBy(debts, "boutiqueId", fixedId);
+        assertMoney(fixedDebt, "debt", "0.00");
+        assertMoney(fixedDebt, "credit", "70000.00");
+
+        String returned = createItem(token, fixedId, "50000", "20000", "Topi");
+        mockMvc.perform(post("/api/items/" + returned + "/return")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        String damaged = createItem(token, fixedId, "90000", "50000", "Tas");
+        mockMvc.perform(multipart("/api/items/" + damaged + "/damage")
+                        .param("amount", "50000")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        summary = summary(token, today);
+        assertMoney(summary, "profit", "50000.00");
+        assertMoney(summary, "cashBalance", "170000.00");
+        assertMoney(summary, "totalDebt", "140000.00");
+
+        mockMvc.perform(post("/api/boutiques/" + splitId + "/users")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"butikb\",\"password\":\"butikb123\",\"name\":\"Butik B\"}"))
+                .andExpect(status().isOk());
+        String boutiqueToken = token(loginResult("butikb", "butikb123"));
+        JsonNode visible = json(get("/api/items").header("Authorization", "Bearer " + boutiqueToken));
+        assertThat(visible).hasSize(1);
+        assertThat(visible.get(0).get("id").asText()).isEqualTo(splitItem);
+        mockMvc.perform(get("/api/finance/summary").header("Authorization", "Bearer " + boutiqueToken))
+                .andExpect(status().isForbidden());
+        JsonNode portal = json(get("/api/portal/summary").header("Authorization", "Bearer " + boutiqueToken));
+        assertMoney(portal, "debt", "140000.00");
+
+        mockMvc.perform(post("/api/users")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"staf\",\"password\":\"staf1234\",\"name\":\"Staf\"}"))
+                .andExpect(status().isOk());
+        String staffToken = token(loginResult("staf", "staf1234"));
+        mockMvc.perform(post("/api/boutiques")
+                        .header("Authorization", "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Lain\",\"settlementType\":\"FIXED_COST\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/items").header("Authorization", "Bearer " + staffToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void repeatedLoginFailuresStayGenericThenSlowDown() throws Exception {
+        MvcResult unknown = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"tidak-ada\",\"password\":\"salahsalah\"}"))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+        assertThat(unknown.getResponse().getContentAsString()).contains("Nama pengguna atau kata sandi salah.");
+
+        for (int attempt = 0; attempt < 7; attempt++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"tidak-ada\",\"password\":\"salahsalah\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"tidak-ada\",\"password\":\"salahsalah\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void itemCanBeCreatedWithoutPhoto() throws Exception {
+        String token = token(loginResult("owner", "owner123"));
+        String boutiqueId = createBoutique(token, Map.of(
+                "name", "Tanpa Foto",
+                "settlementType", "REVENUE_SPLIT",
+                "sharePercent", 50));
+        MvcResult result = mockMvc.perform(multipart("/api/items")
+                        .param("boutiqueId", boutiqueId)
+                        .param("listPrice", "25000")
+                        .param("name", "Tanpa foto")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(body.get("photoId").isNull()).isTrue();
+        assertThat(body.get("name").asText()).isEqualTo("Tanpa foto");
+    }
+
+    private MvcResult loginResult(String username, String password) throws Exception {
+        return mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+    }
+
+    private String token(MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+
+    private String refreshValue(MvcResult result) {
+        String header = result.getResponse().getHeader("Set-Cookie");
+        assertThat(header).startsWith("refresh_token=");
+        return header.substring("refresh_token=".length(), header.indexOf(';'));
+    }
+
+    private String createBoutique(String token, Map<String, Object> body) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/boutiques")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createItem(String token, String boutiqueId, String listPrice, String costPrice, String name)
+            throws Exception {
+        var request = multipart("/api/items")
+                .file(new MockMultipartFile("photo", "a.png", "image/png", PNG))
+                .param("boutiqueId", boutiqueId)
+                .param("listPrice", listPrice)
+                .param("name", name)
+                .header("Authorization", "Bearer " + token);
+        if (costPrice != null) {
+            request.param("costPrice", costPrice);
+        }
+        MvcResult result = mockMvc.perform(request).andExpect(status().isOk()).andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private JsonNode summary(String token, LocalDate today) throws Exception {
+        return json(get("/api/finance/summary")
+                .param("from", today.toString())
+                .param("to", today.toString())
+                .header("Authorization", "Bearer " + token));
+    }
+
+    private JsonNode json(org.springframework.test.web.servlet.RequestBuilder request) throws Exception {
+        MvcResult result = mockMvc.perform(request).andExpect(status().isOk()).andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    private JsonNode findBy(JsonNode rows, String field, String value) {
+        for (JsonNode row : rows) {
+            if (value.equals(row.get(field).asText())) {
+                return row;
+            }
+        }
+        throw new AssertionError("Missing " + value);
+    }
+
+    private void assertMoney(JsonNode node, String field, String expected) {
+        assertThat(node.get(field).decimalValue()).isEqualByComparingTo(new BigDecimal(expected));
+    }
+}

@@ -1,0 +1,7 @@
+.DS_Store
+backend/build/
+backend/.gradle/
+backend/storage/
+frontend/node_modules/
+frontend/dist/
+storage/
