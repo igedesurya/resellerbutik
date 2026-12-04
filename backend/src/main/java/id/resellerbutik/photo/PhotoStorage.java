@@ -68,8 +68,13 @@ public class PhotoStorage {
     }
 
     public Stored load(UUID id, AuthUser user) {
+        assertVisible(id, user);
+        return file(id);
+    }
+
+    /** The stored file for a photo, with no access check: callers decide who may see it. */
+    public Stored file(UUID id) {
         Photo photo = photos.findById(id).orElseThrow(() -> ApiException.notFound("Foto tidak ditemukan."));
-        assertVisible(photo.getId(), user);
         if (photo.getStorageName() == null
                 || !photo.getStorageName().matches("[0-9a-fA-F-]{36}\\.(jpg|png|webp)")) {
             throw ApiException.notFound("Foto tidak ditemukan.");

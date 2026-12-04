@@ -1,11 +1,12 @@
-import { login } from '../api'
+import { api, login } from '../api'
 import { bow, brandMark } from '../brand'
+import { followBand, loadShop, productCard, socialLinks } from '../storefront'
 
-/* Photos: free Unsplash images, stored in public/landing. */
-const NEW_IN = [
-  { photo: '/landing/dress.jpg', name: 'Dress Renda Krem', boutique: 'Butik Lavender', price: 'Rp 285.000', sold: false },
-  { photo: '/landing/set.jpg', name: 'Set Kulot Linen', boutique: 'Rumah Kain', price: 'Rp 320.000', sold: true },
-  { photo: '/landing/blouse.jpg', name: 'Blouse Ruffle Peach', boutique: 'Butik Lavender', price: 'Rp 175.000', sold: false },
+/* Shown only until real stock loads, or when the rack is empty. Free Unsplash photos in public/landing. */
+const SAMPLES = [
+  { photo: '/landing/dress.jpg', name: 'Dress Renda Krem', price: 'Rp 285.000' },
+  { photo: '/landing/set.jpg', name: 'Set Kulot Linen', price: 'Rp 320.000' },
+  { photo: '/landing/blouse.jpg', name: 'Blouse Ruffle Peach', price: 'Rp 175.000' },
 ]
 
 const FEATURES = [
@@ -30,6 +31,30 @@ function photoPanel(src, alt, tag, className = '') {
   </figure>`
 }
 
+function sampleCard(item) {
+  return `<article class="product">
+    <div class="landing-photo">
+      <img src="${item.photo}" alt="${item.name}" loading="lazy" />
+      <span class="product-badge">Siap jual</span>
+    </div>
+    <h3 class="mt-3 font-serif text-[1.4rem] leading-none">${item.name}</h3>
+    <p class="mt-1.5 text-sm font-medium">${item.price}</p>
+  </article>`
+}
+
+function moreTile() {
+  return `<a href="/katalog" data-go class="product group">
+    <div class="landing-photo">
+      <img src="/landing/rack.jpg" alt="Rak pakaian berwarna netral" loading="lazy" />
+      <div class="absolute inset-0 grid place-items-center bg-[#161212]/25 transition group-hover:bg-[#161212]/35">
+        <span class="whitespace-nowrap bg-white px-3 py-2 text-[0.6rem] font-semibold uppercase tracking-[0.16em] sm:px-4 sm:py-2.5 sm:text-[0.7rem]">Lihat semua →</span>
+      </div>
+    </div>
+    <h3 class="mt-3 font-serif text-[1.4rem] leading-none">Katalog lengkap</h3>
+    <p class="mt-1.5 text-sm text-muted">Cari dan tanya stok</p>
+  </a>`
+}
+
 export function mountLogin(root, go) {
   const marquee = MARQUEE.map((text) => `<span>${text}</span><i aria-hidden="true">✦</i>`).join('')
   root.innerHTML = `
@@ -40,11 +65,15 @@ export function mountLogin(root, go) {
         <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 lg:px-10">
           ${brandMark()}
           <nav class="landing-nav hidden items-center gap-8 md:flex">
+            <a href="/katalog" data-go>Katalog</a>
             <a href="#rak">Baru masuk</a>
             <a href="#fitur">Fitur</a>
             <a href="#cara">Cara kerja</a>
           </nav>
-          <a href="#masuk" class="btn-line">Masuk</a>
+          <div class="flex items-center gap-2">
+            <a href="/katalog" data-go class="btn-line md:hidden">Katalog</a>
+            <a href="#masuk" class="btn-line">Masuk</a>
+          </div>
         </div>
       </header>
 
@@ -90,32 +119,16 @@ export function mountLogin(root, go) {
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p class="landing-kicker">Baru masuk rak</p>
-            <h2 class="landing-title mt-3 text-5xl lg:text-6xl">Setiap titipan, <em>tercatat.</em></h2>
+            <h2 class="landing-title mt-3 text-5xl lg:text-6xl">Ada di rak <em>hari ini.</em></h2>
           </div>
-          <p class="max-w-xs text-sm text-muted">Begini barang titipan tampil di aplikasi: foto, butik asal, harga, dan statusnya.</p>
+          <div class="max-w-xs">
+            <p class="text-sm text-muted">Stok asli dari rak kami. Yang sudah laku otomatis hilang dari sini.</p>
+            <a href="/katalog" data-go class="link mt-2 inline-block text-sm">Lihat semua stok →</a>
+          </div>
         </div>
-        <div class="mt-9 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4 lg:gap-x-6">
-          ${NEW_IN.map((item) => `
-            <article class="product">
-              <div class="landing-photo">
-                <img src="${item.photo}" alt="${item.name}" loading="lazy" />
-                <span class="product-badge ${item.sold ? 'is-sold' : ''}">${item.sold ? 'Laku' : 'Di rak'}</span>
-              </div>
-              <p class="mt-3 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-muted">${item.boutique}</p>
-              <h3 class="mt-1 font-serif text-[1.45rem] leading-none">${item.name}</h3>
-              <p class="mt-1.5 text-sm font-medium">${item.price}</p>
-            </article>`).join('')}
-          <a href="#masuk" class="product group">
-            <div class="landing-photo">
-              <img src="/landing/rack.jpg" alt="Rak pakaian berwarna netral" loading="lazy" />
-              <div class="absolute inset-0 grid place-items-center bg-[#161212]/25 transition group-hover:bg-[#161212]/35">
-                <span class="whitespace-nowrap bg-white px-3 py-2 text-[0.6rem] font-semibold uppercase tracking-[0.16em] sm:px-4 sm:py-2.5 sm:text-[0.7rem]">Lihat semua →</span>
-              </div>
-            </div>
-            <p class="mt-3 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-muted">Semua butik</p>
-            <h3 class="mt-1 font-serif text-[1.45rem] leading-none">Satu rak, rapi</h3>
-            <p class="mt-1.5 text-sm text-muted">Masuk untuk melihat</p>
-          </a>
+        <div data-new-in class="mt-9 grid grid-cols-2 gap-x-4 gap-y-9 lg:grid-cols-4 lg:gap-x-6">
+          ${SAMPLES.map(sampleCard).join('')}
+          ${moreTile()}
         </div>
       </section>
 
@@ -155,15 +168,41 @@ export function mountLogin(root, go) {
         </div>
       </section>
 
+      <div data-follow></div>
+
       <footer class="bg-[#161212] text-white/70">
         <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-10 text-sm lg:px-10">
           <span class="text-white">${brandMark()}</span>
-          <p>Dicatat dengan rapi, dibayar dengan tenang.</p>
-          <p class="text-xs text-white/45">Foto: Unsplash</p>
+          <div data-social-footer><p>Dicatat dengan rapi, dibayar dengan tenang.</p></div>
+          <a href="/katalog" data-go class="text-white/60 hover:text-white">Lihat katalog →</a>
         </div>
       </footer>
     </div>
   `
+  root.addEventListener('click', onClick)
+  showRealStock()
+
+  function onClick(event) {
+    const link = event.target.closest('[data-go]')
+    if (!link) return
+    event.preventDefault()
+    go(link.getAttribute('href'))
+  }
+
+  /* Swap the sample cards for what is really on the rack, plus the shop's social links. */
+  async function showRealStock() {
+    const [shop, page] = await Promise.all([
+      loadShop(),
+      api('/api/public/items?size=7').catch(() => null),
+    ])
+    const grid = root.querySelector('[data-new-in]')
+    if (!grid) return
+    if (page?.items?.length) grid.innerHTML = page.items.map((item) => productCard(item, shop)).join('') + moreTile()
+    root.querySelector('[data-follow]').innerHTML = followBand(shop)
+    const footer = socialLinks(shop, { className: 'on-dark' })
+    if (footer) root.querySelector('[data-social-footer]').innerHTML = footer
+  }
+
   const form = root.querySelector('[data-login]')
   const error = root.querySelector('[data-error]')
   form.addEventListener('submit', async (event) => {
@@ -181,5 +220,5 @@ export function mountLogin(root, go) {
       button.disabled = false
     }
   })
-  return () => {}
+  return () => root.removeEventListener('click', onClick)
 }

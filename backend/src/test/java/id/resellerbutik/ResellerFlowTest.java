@@ -390,6 +390,65 @@ class ResellerFlowTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void publicCatalogShowsOnlyShelfItemsWithoutPrivateDetails() throws Exception {
+        String token = token(loginResult("owner", "owner123"));
+        String shown = createBoutique(token, Map.of(
+                "name", "Butik Etalase", "settlementType", "REVENUE_SPLIT", "sharePercent", 60));
+        String hidden = createBoutique(token, Map.of(
+                "name", "Butik Tutup", "settlementType", "REVENUE_SPLIT", "sharePercent", 60));
+
+        String onShelf = createItem(token, shown, "180000", null, "Katalog Dress");
+        String sold = createItem(token, shown, "90000", null, "Katalog Laku");
+        createItem(token, hidden, "75000", null, "Katalog Butik Tutup");
+        mockMvc.perform(multipart("/api/items")
+                        .param("boutiqueId", shown)
+                        .param("listPrice", "50000")
+                        .param("name", "Katalog Tanpa Foto")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        JsonNode soldItem = json(get("/api/items").param("q", "Katalog Laku").header("Authorization", "Bearer " + token))
+                .get("items").get(0);
+        String soldPhoto = soldItem.get("photoId").asText();
+        mockMvc.perform(get("/api/public/photos/" + soldPhoto)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/items/" + sold + "/sell")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("soldPrice", 90000))))
+                .andExpect(status().isOk());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/boutiques/" + hidden)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Butik Tutup", "settlementType", "REVENUE_SPLIT",
+                                "sharePercent", 60, "active", false))))
+                .andExpect(status().isOk());
+
+        // No login needed, and only the one item that is on the rack, has a photo and an open boutique.
+        JsonNode page = json(get("/api/public/items").param("q", "katalog"));
+        assertThat(page.get("totalItems").asLong()).isEqualTo(1);
+        JsonNode item = page.get("items").get(0);
+        assertThat(item.get("id").asText()).isEqualTo(onShelf);
+        assertThat(item.get("name").asText()).isEqualTo("Katalog Dress");
+        assertMoney(item, "price", "180000");
+        assertThat(item.properties().stream().map(Map.Entry::getKey).toList())
+                .containsExactlyInAnyOrder("id", "name", "price", "photoId");
+        assertThat(page.toString()).doesNotContain("Butik Etalase").doesNotContain(shown);
+
+        mockMvc.perform(get("/api/public/photos/" + item.get("photoId").asText())).andExpect(status().isOk());
+        mockMvc.perform(get("/api/public/photos/" + soldPhoto)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/public/items").param("size", "500"))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertThat(objectMapper.readTree(result.getResponse().getContentAsString())
+                        .get("size").asInt()).isLessThanOrEqualTo(48));
+
+        // The shop's own API and photos stay private.
+        mockMvc.perform(get("/api/items")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/photos/" + item.get("photoId").asText())).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/public/items")).andExpect(status().isUnauthorized());
+        assertThat(json(get("/api/public/shop")).get("name").asText()).isNotBlank();
+    }
+
     private MvcResult loginResult(String username, String password) throws Exception {
         return mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

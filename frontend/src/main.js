@@ -2,6 +2,7 @@ import './style.css'
 import { logout, restore, session } from './api'
 import { regroupAmount } from './format'
 import { mountBoutiques } from './pages/boutiques'
+import { mountCatalog } from './pages/catalog'
 import { mountHome } from './pages/home'
 import { mountItems } from './pages/items'
 import { mountLogin } from './pages/login'
@@ -22,7 +23,13 @@ const pages = {
 let cleanup = () => {}
 let shellReady = false
 
+/* Pages anyone can open, signed in or not, outside the app shell. */
+const publicPages = {
+  '/katalog': mountCatalog,
+}
+
 function allowed(path, user) {
+  if (publicPages[path]) return path
   if (!user) return '/login'
   if (path === '/login') return '/'
   if (user.role === 'BOUTIQUE' && ['/uang', '/butik', '/staf'].includes(path)) return '/'
@@ -47,21 +54,16 @@ async function show(path) {
   cleanup()
   cleanup = () => {}
   const root = appRoot()
-  if (path === '/login') {
+  if (path === '/login' || publicPages[path]) {
     shellReady = false
     root.innerHTML = ''
-    cleanup = mountLogin(root, go) || (() => {})
+    window.scrollTo(0, 0)
+    cleanup = (path === '/login' ? mountLogin : publicPages[path])(root, go) || (() => {})
     return
   }
   if (!shellReady) {
     renderShell(root, session.user)
     shellReady = true
-    root.addEventListener('click', (event) => {
-      const link = event.target.closest('[data-nav]')
-      if (!link) return
-      event.preventDefault()
-      go(link.getAttribute('href'))
-    })
     root.querySelectorAll('[data-logout]').forEach((button) => {
       button.addEventListener('click', async () => {
         await logout()
@@ -77,9 +79,16 @@ async function show(path) {
   cleanup = (await pages[path](view)) || (() => {})
 }
 
+// Bound once: the shell is re-rendered after each sign-in, and a listener per render would navigate twice.
+appRoot().addEventListener('click', (event) => {
+  const link = event.target.closest('[data-nav]')
+  if (!link) return
+  event.preventDefault()
+  go(link.getAttribute('href'))
+})
 window.addEventListener('popstate', () => show(location.pathname))
 window.addEventListener('session-expired', () => {
-  if (location.pathname !== '/login') go('/login')
+  if (location.pathname !== '/login' && !publicPages[location.pathname]) go('/login')
 })
 document.addEventListener('input', (event) => {
   if (event.target.matches?.('[data-money]')) regroupAmount(event.target)

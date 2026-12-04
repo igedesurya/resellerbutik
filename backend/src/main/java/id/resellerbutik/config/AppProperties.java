@@ -9,7 +9,8 @@ public record AppProperties(
         Storage storage,
         String zone,
         Cors cors,
-        Cookie cookie) {
+        Cookie cookie,
+        Shop shop) {
 
     public record Jwt(String secret, int accessMinutes, int refreshDays) {
     }
@@ -24,5 +25,12 @@ public record AppProperties(
     }
 
     public record Cookie(boolean secure) {
+    }
+
+    /**
+     * Public shop details shown on the catalog. {@code whatsapp} is digits with country code
+     * (6281234567890); {@code instagram} and {@code tiktok} are account names without the @.
+     */
+    public record Shop(String name, String whatsapp, String instagram, String tiktok) {
     }
 }
