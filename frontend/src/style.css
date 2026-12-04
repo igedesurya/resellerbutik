@@ -574,3 +574,113 @@ aside .nav-link[aria-current="page"] {
     transition: none !important;
   }
 }
+
+/* Login page — its own blush split layout with the bow mark. */
+@layer components {
+  .login {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: #fff9f6;
+    color: #3a2430;
+  }
+
+  .login-brand {
+    position: relative;
+    display: none;
+    min-height: 100dvh;
+    overflow: hidden;
+    background:
+      radial-gradient(40% 30% at 20% 18%, rgba(255, 255, 255, 0.7), transparent 70%),
+      linear-gradient(165deg, #f3d5dc 0%, #d7a3ae 48%, #c9899a 100%);
+    color: #fffafb;
+    padding: 3.5rem;
+  }
+
+  .login-bow {
+    width: 4.5rem;
+    height: auto;
+    filter: drop-shadow(0 8px 10px rgba(122, 48, 74, 0.16));
+  }
+
+  .login-script {
+    font-family: "Great Vibes", cursive;
+    font-size: 2.4rem;
+    line-height: 1;
+    color: #9a3d5c;
+  }
+
+  .login-display {
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+  }
+
+  .login-card {
+    width: min(100%, 26rem);
+    border-radius: 1.8rem;
+    background: rgba(255, 253, 252, 0.92);
+    padding: 1.6rem 1.35rem 1.4rem;
+    box-shadow: 0 24px 60px rgba(168, 78, 110, 0.14);
+  }
+
+  .login-field {
+    width: 100%;
+    border-radius: 1rem;
+    border: 1px solid #f0d5df;
+    background: #fff;
+    padding: 0.8rem 0.95rem;
+    font-size: 16px;
+    color: #3a2430;
+    outline: none;
+  }
+
+  .login-field:focus {
+    border-color: #c45b78;
+    box-shadow: 0 0 0 4px rgba(196, 91, 120, 0.15);
+  }
+
+  .login-submit {
+    display: flex;
+    width: 100%;
+    min-height: 3.15rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0;
+    background: #3b2b32;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    font-size: 0.78rem;
+    color: white;
+    font-weight: 560;
+  }
+
+  .login-submit:disabled {
+    opacity: 0.55;
+  }
+
+  @media (min-width: 1024px) {
+    .login {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      background: #fff8f6;
+    }
+
+    .login-brand {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .login-pane {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem;
+    }
+
+    .login-mobile-mark {
+      display: none;
+      color: #e7a8bc;
+    }
+  }
+}
