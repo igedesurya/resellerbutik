@@ -54,17 +54,23 @@ public class UserService {
         return toView(user);
     }
 
+    @Transactional
+    public UserDtos.UserView resetPassword(UUID id, String password) {
+        UserAccount user = users.findById(id).orElseThrow(() -> ApiException.notFound("Pengguna tidak ditemukan."));
+        if (user.getRole() == Role.OWNER) {
+            throw ApiException.bad("Akun pemilik tidak bisa diubah di sini.");
+        }
+        validatePassword(password, user.getUsername());
+        user.setPasswordHash(passwordEncoder.encode(password));
+        return toView(user);
+    }
+
     public UserAccount create(UserDtos.CreateUserRequest request, Role role, UUID boutiqueId) {
         String username = normalizeUsername(request.username());
         if (users.existsByUsername(username)) {
             throw ApiException.bad("Nama pengguna sudah dipakai.");
         }
-        if (request.password() == null || request.password().length() < 8 || request.password().length() > 200) {
-            throw ApiException.bad("Kata sandi 8 sampai 200 karakter.");
-        }
-        if (request.password().equalsIgnoreCase(username)) {
-            throw ApiException.bad("Kata sandi tidak boleh sama dengan nama pengguna.");
-        }
+        validatePassword(request.password(), username);
         String name = Text.blankToNull(request.name());
         if (name == null || name.length() > 120) {
             throw ApiException.bad("Nama wajib diisi.");
@@ -77,6 +83,15 @@ public class UserService {
         user.setBoutiqueId(boutiqueId);
         user.setActive(true);
         return users.save(user);
+    }
+
+    private void validatePassword(String password, String username) {
+        if (password == null || password.length() < 8 || password.length() > 200) {
+            throw ApiException.bad("Kata sandi 8 sampai 200 karakter.");
+        }
+        if (password.equalsIgnoreCase(username)) {
+            throw ApiException.bad("Kata sandi tidak boleh sama dengan nama pengguna.");
+        }
     }
 
     private String normalizeUsername(String raw) {

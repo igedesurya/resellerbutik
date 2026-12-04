@@ -70,7 +70,7 @@ async function show(path) {
   }
   setActive(path)
   const page = root.querySelector('#page')
-  page.innerHTML = ''
+  page.innerHTML = '<p class="py-12 text-center text-sm text-ink/50">Memuat...</p>'
   cleanup = (await pages[path](page)) || (() => {})
 }
 

@@ -14,6 +14,9 @@ public final class UserDtos {
     public record ActiveRequest(boolean active) {
     }
 
+    public record ResetPasswordRequest(String password) {
+    }
+
     public record UserView(UUID id, String username, String name, Role role, UUID boutiqueId, boolean active) {
     }
 }

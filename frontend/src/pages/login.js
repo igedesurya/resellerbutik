@@ -1,29 +1,52 @@
 import { login } from '../api'
 import { esc } from '../format'
 
+const bow = `
+  <svg class="login-bow" viewBox="0 0 88 52" aria-hidden="true">
+    <path fill="currentColor" d="M44 26c-9-16-32-18-36-6 7 2 16 9 20 16-9 2-18 9-20 16 11-2 25-9 36-9s25 7 36 9c-2-7-11-14-20-16 4-7 13-14 20-16-4-12-27-10-36 6z"/>
+    <circle cx="44" cy="26" r="5.5" fill="#a33d62"/>
+  </svg>
+`
+
 export function mountLogin(root, go) {
+  const meta = document.querySelector('meta[name="theme-color"]')
+  const previous = meta?.getAttribute('content')
+  if (meta) meta.setAttribute('content', '#f8e4ea')
+
   root.innerHTML = `
-    <div class="grid min-h-screen lg:grid-cols-2">
-      <section class="hidden flex-col justify-between bg-ink px-12 py-12 text-stone-100 lg:flex">
-        <p class="text-xs tracking-[0.22em] uppercase text-stone-400">Catatan titipan</p>
+    <div class="login">
+      <section class="login-brand">
+        <p class="text-xs tracking-[0.28em] uppercase text-white/80">Catatan titipan</p>
         <div>
-          <h1 class="font-serif text-6xl leading-[0.95]">Rak yang langsung bisa dijual.</h1>
-          <p class="mt-5 max-w-md text-stone-300">Foto, harga, lalu satu ketukan saat barang laku.</p>
+          ${bow}
+          <p class="login-script mt-6 text-white">halo</p>
+          <h1 class="login-display mt-2 text-7xl leading-[0.9] text-white">Masuk ke<br><em>butikmu.</em></h1>
+          <p class="mt-6 max-w-sm text-lg text-white/85">Foto, harga, lalu satu ketukan saat barang laku.</p>
         </div>
-        <p class="text-sm text-stone-500">Reseller Butik</p>
+        <p class="login-display text-2xl italic text-white/80">“Pita kecil, rak yang rapi.”</p>
       </section>
-      <form class="flex flex-col justify-center px-6 py-16" data-login>
-        <p class="font-serif text-4xl lg:hidden">Butik</p>
-        <h2 class="mt-3 font-serif text-3xl">Masuk</h2>
-        <label class="mt-8 block text-sm">Nama pengguna
-          <input class="field mt-1" name="username" autocomplete="username" required />
-        </label>
-        <label class="mt-4 block text-sm">Kata sandi
-          <input class="field mt-1" name="password" type="password" autocomplete="current-password" required />
-        </label>
-        <p data-error class="mt-4 hidden text-sm text-rose-700"></p>
-        <button class="btn mt-6" type="submit">Masuk</button>
-      </form>
+      <div class="login-pane flex min-h-dvh flex-col justify-center px-5 py-10 pt-[max(2.5rem,env(safe-area-inset-top))]">
+        <div class="login-mobile-mark mb-6 flex items-center gap-3 text-[#e7a8bc] lg:hidden">
+          ${bow}
+          <div>
+            <p class="login-script text-[2.6rem]">butik</p>
+            <p class="text-xs tracking-[0.22em] text-[#a33d62] uppercase">Catatan titipan</p>
+          </div>
+        </div>
+        <form class="login-card" data-login>
+          <p class="text-xs tracking-[0.22em] text-[#c45b78] uppercase">Selamat datang</p>
+          <h2 class="login-display mt-1 text-5xl leading-none">Masuk</h2>
+          <p class="mt-2 text-sm text-[#8a6874]">Lanjutkan catatan titipanmu.</p>
+          <label class="mt-6 block text-sm">Nama pengguna
+            <input class="login-field mt-1" name="username" autocomplete="username" required />
+          </label>
+          <label class="mt-4 block text-sm">Kata sandi
+            <input class="login-field mt-1" name="password" type="password" autocomplete="current-password" required />
+          </label>
+          <p data-error class="mt-4 hidden text-sm text-[#9a3048]"></p>
+          <button class="login-submit mt-6" type="submit">Masuk</button>
+        </form>
+      </div>
     </div>
   `
   const form = root.querySelector('[data-login]')
@@ -43,5 +66,7 @@ export function mountLogin(root, go) {
       button.disabled = false
     }
   })
-  return () => {}
+  return () => {
+    if (meta && previous) meta.setAttribute('content', previous)
+  }
 }
