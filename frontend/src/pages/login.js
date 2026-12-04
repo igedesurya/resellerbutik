@@ -1,5 +1,5 @@
 import { api, login } from '../api'
-import { bow, brandMark } from '../brand'
+import { brandMark } from '../brand'
 import { followBand, loadShop, productCard, socialLinks } from '../storefront'
 
 /* Shown only until real stock loads, or when the rack is empty. Free Unsplash photos in public/landing. */
@@ -88,12 +88,7 @@ export function mountLogin(root, go) {
           <a href="/katalog" data-go class="btn mt-6 self-start">Lihat katalog <span aria-hidden="true">→</span></a>
 
           <form class="login-card mt-7" data-login>
-            <div class="flex items-center justify-between gap-3">
-              <h2 class="landing-title text-4xl">Masuk staf</h2>
-              ${bow('login-bow')}
-            </div>
-            <p class="mt-1.5 text-sm text-muted">Khusus pemilik, staf, dan mitra butik.</p>
-            <label class="mt-5 block text-sm font-medium">Nama pengguna
+            <label class="block text-sm font-medium">Nama pengguna
               <input class="field mt-1.5" name="username" autocomplete="username" autocapitalize="none" required />
             </label>
             <label class="mt-3.5 block text-sm font-medium">Kata sandi
