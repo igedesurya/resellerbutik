@@ -57,7 +57,7 @@ export async function mountHome(root) {
     ${error ? `<p class="alert mt-4">${esc(error)}</p>` : ''}
     <div class="mt-7 grid grid-cols-2 gap-3 xl:grid-cols-4">
       ${stats.map(([label, value], index) => `
-        <article class="${index === 0 ? 'card-feature' : 'card'}">
+        <article class="${['tone-latte', 'tone-blush', 'tone-sage', 'tone-lilac'][index]}">
           <p class="stat-label">${label}</p>
           <p class="stat-value">${value}</p>
         </article>

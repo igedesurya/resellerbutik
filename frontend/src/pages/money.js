@@ -99,10 +99,10 @@ export function mountMoney(root) {
       ${state.error ? `<p class="alert mt-3">${esc(state.error)}</p>` : ''}
       ${state.toast ? `<p class="toast mt-3">${esc(state.toast)}</p>` : ''}
       ${summary ? `<div class="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        ${stat('Masuk', summary.cashIn, true)}
-        ${stat('Keluar', summary.cashOut)}
-        ${stat('Laba', summary.profit)}
-        ${stat('Kas', summary.cashBalance)}
+        ${stat('Masuk', summary.cashIn, 'tone-sage')}
+        ${stat('Keluar', summary.cashOut, 'tone-blush')}
+        ${stat('Laba', summary.profit, 'tone-latte')}
+        ${stat('Kas', summary.cashBalance, 'tone-lilac')}
       </div>
       <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
         ${stat('Hak butik', summary.boutiqueShare)}
@@ -216,8 +216,8 @@ export function mountMoney(root) {
     }
   }
 
-  function stat(label, value, dark) {
-    return `<article class="${dark ? 'card-feature' : 'card'}">
+  function stat(label, value, tone = 'card') {
+    return `<article class="${tone}">
       <p class="stat-label">${label}</p>
       <p class="stat-value text-[1.6rem]">${rupiah(value)}</p>
     </article>`

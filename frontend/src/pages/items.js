@@ -180,7 +180,7 @@ export function mountItems(root) {
         </div>
         <button class="shrink-0 rounded-full border border-line px-3 py-1 text-[11px] tracking-[0.12em] text-ink/70 uppercase transition hover:border-ink hover:text-ink lg:hidden" type="button" data-close>Tutup</button>
       </div>
-      <div class="mt-4 flex items-center justify-center overflow-hidden rounded-[1.25rem] border border-line bg-gradient-to-b from-[#faf2eb] to-[#f1e4d8] p-2">
+      <div class="mt-4 flex items-center justify-center overflow-hidden rounded-[1.25rem] border border-line bg-gradient-to-b from-[#f7f1ea] to-[#ece2d8] p-2">
         ${item.photoId
           ? `<img data-photo="${item.photoId}" alt="${esc(item.name)}" class="max-h-[24rem] w-full rounded-xl object-contain opacity-0 transition-opacity duration-300" />`
           : `<div class="grid h-52 w-full place-items-center font-serif text-6xl text-ink/25">${esc(item.name.slice(0, 1))}</div>`}
