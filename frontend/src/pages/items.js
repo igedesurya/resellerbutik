@@ -131,7 +131,7 @@ export function mountItems(root) {
 
   function empty() {
     const label = FILTERS.find((filter) => filter.id === state.status)?.label || 'barang'
-    return `<div class="rounded-[1.4rem] border border-dashed border-petal bg-blush/40 px-6 py-16 text-center">
+    return `<div class="rounded-[0.3rem] border border-dashed border-petal bg-blush/40 px-6 py-16 text-center">
       <p class="sparkle text-2xl">✦</p>
       ${emptyState(list, {
         noun: 'barang',
@@ -142,7 +142,7 @@ export function mountItems(root) {
   }
 
   function hint() {
-    return `<div class="card-feature px-6 py-9">
+    return `<div class="card px-6 py-9">
       <p class="sparkle text-xl">✦</p>
       <p class="mt-2 font-serif text-3xl leading-tight italic">Pilih satu barang.</p>
       <p class="mt-3 text-sm text-ink/70">Harga jual sudah terisi. Tinggal tekan catat laku.</p>
@@ -153,12 +153,12 @@ export function mountItems(root) {
     const sold = item.status !== 'IN_STOCK'
     return `<button class="text-left" type="button" data-item="${item.id}" aria-current="${item.id === state.selectedId}">
       <div class="look relative">
-        ${item.photoId ? `<img data-photo="${item.photoId}" alt="" class="h-full w-full object-cover opacity-0 transition-opacity duration-300 ${sold ? 'grayscale-[60%]' : ''}" />` : `<span class="absolute inset-0 grid place-items-center font-serif text-5xl italic text-rose/40">${esc(item.name.slice(0, 1))}</span>`}
+        ${item.photoId ? `<img data-photo="${item.photoId}" alt="" class="h-full w-full object-cover opacity-0 transition-opacity duration-300 ${sold ? 'grayscale-[60%]' : ''}" />` : `<span class="absolute inset-0 grid place-items-center font-serif text-5xl italic text-ink/20">${esc(item.name.slice(0, 1))}</span>`}
         <span class="badge ${item.status === 'SOLD' ? 'badge-sold' : ''} absolute left-2.5 top-2.5">${statusLabel[item.status]}</span>
       </div>
       <p class="mt-2.5 truncate font-serif text-[1.15rem] leading-tight">${esc(item.name)}</p>
       <p class="truncate text-xs text-muted">${esc(item.boutiqueName)}</p>
-      <p class="mt-1 text-sm font-medium text-rose-deep tabular-nums">${rupiah(item.soldPrice || item.listPrice)}</p>
+      <p class="mt-1 text-sm font-medium text-ink tabular-nums">${rupiah(item.soldPrice || item.listPrice)}</p>
     </button>`
   }
 
@@ -168,24 +168,24 @@ export function mountItems(root) {
       : item.status === 'SOLD'
         ? 'bg-petal text-rose-deep'
         : 'bg-stone-100 text-stone-600'
-    return `<article class="rounded-[1.6rem] border border-line bg-card p-5 shadow-[0_20px_50px_rgba(59,43,50,0.08)]">
+    return `<article class="rounded-[0.3rem] border border-line bg-card p-5 ">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-[0.12em] uppercase ${badgeTone}">${statusLabel[item.status]}</span>
+            <span class="inline-flex items-center rounded-[0.2rem] px-2.5 py-0.5 text-[11px] font-medium tracking-[0.12em] uppercase ${badgeTone}">${statusLabel[item.status]}</span>
             ${item.receivedAt ? `<span class="text-[11px] text-ink/45">${esc(waktu(item.receivedAt))}</span>` : ''}
           </div>
           <h2 class="mt-2 font-serif text-[2rem] leading-[1.08] text-ink">${esc(item.name)}</h2>
           <p class="mt-1 text-xs tracking-[0.14em] text-ink/55 uppercase">${esc(item.boutiqueName)}</p>
         </div>
-        <button class="shrink-0 rounded-full border border-line px-3 py-1 text-[11px] tracking-[0.12em] text-ink/70 uppercase transition hover:border-ink hover:text-ink lg:hidden" type="button" data-close>Tutup</button>
+        <button class="shrink-0 rounded-[0.2rem] border border-line px-3 py-1 text-[11px] tracking-[0.12em] text-ink/70 uppercase transition hover:border-ink hover:text-ink lg:hidden" type="button" data-close>Tutup</button>
       </div>
-      <div class="mt-4 flex items-center justify-center overflow-hidden rounded-[1.25rem] border border-line bg-gradient-to-b from-[#f7f1ea] to-[#ece2d8] p-2">
+      <div class="mt-4 flex items-center justify-center overflow-hidden rounded-[0.3rem] border border-line bg-gradient-to-b from-[#f6f5f3] to-[#ebe9e6] p-2">
         ${item.photoId
-          ? `<img data-photo="${item.photoId}" alt="${esc(item.name)}" class="max-h-[24rem] w-full rounded-xl object-contain opacity-0 transition-opacity duration-300" />`
+          ? `<img data-photo="${item.photoId}" alt="${esc(item.name)}" class="max-h-[24rem] w-full rounded-[0.2rem] object-contain opacity-0 transition-opacity duration-300" />`
           : `<div class="grid h-52 w-full place-items-center font-serif text-6xl text-ink/25">${esc(item.name.slice(0, 1))}</div>`}
       </div>
-      <div class="mt-4 grid grid-cols-2 gap-3 rounded-2xl border border-line bg-paper/80 p-3.5">
+      <div class="mt-4 grid grid-cols-2 gap-3 rounded-[0.2rem] border border-line bg-paper/80 p-3.5">
         <div>
           <p class="text-[11px] tracking-[0.12em] text-ink/50 uppercase">Harga di rak</p>
           <p class="mt-0.5 text-base font-medium text-ink tabular-nums">${rupiah(item.listPrice)}</p>
@@ -199,7 +199,7 @@ export function mountItems(root) {
           <span class="text-ink/60">Hak butik <strong class="font-medium text-ink">${rupiah(item.boutiqueShare)}</strong></span>
         </div>` : ''}
       </div>
-      ${item.note ? `<p class="mt-3 rounded-xl border border-line/80 bg-paper/50 px-3.5 py-2.5 text-sm leading-relaxed text-ink/75">${esc(item.note)}</p>` : ''}
+      ${item.note ? `<p class="mt-3 rounded-[0.2rem] border border-line/80 bg-paper/50 px-3.5 py-2.5 text-sm leading-relaxed text-ink/75">${esc(item.note)}</p>` : ''}
       ${staff && item.status === 'IN_STOCK' ? `<div class="mt-4 border-t border-line pt-4">${sellBox(item)}</div>` : ''}
       ${staff && item.status === 'SOLD' ? `
         <div class="mt-4 grid gap-2 border-t border-line pt-4">
@@ -213,7 +213,7 @@ export function mountItems(root) {
   }
 
   function confirmBox(action) {
-    return `<div class="rounded-[1.2rem] border border-petal bg-blush/60 p-3.5 text-sm">
+    return `<div class="rounded-[0.3rem] border border-petal bg-blush/60 p-3.5 text-sm">
       <p class="font-medium">${CONFIRM_TEXT[action]}</p>
       <div class="mt-3 flex gap-2">
         <button class="btn flex-1" type="button" data-confirm-action="${action}" ${state.busy ? 'disabled' : ''}>Ya, lanjutkan</button>
@@ -232,21 +232,21 @@ export function mountItems(root) {
     <button class="link mt-4 text-sm" type="button" data-more>${state.more ? 'Sembunyikan' : 'Kembalikan atau rusak'}</button>
     ${state.more ? `<div class="mt-3 grid gap-3">
       ${state.confirmAction === 'return' ? confirmBox('return') : '<button class="btn-ghost" type="button" data-action="return">Kembalikan ke butik, tanpa uang</button>'}
-      <form data-form="damage" class="rounded-[1.2rem] border border-line bg-blush/40 p-3.5">
+      <form data-form="damage" class="rounded-[0.3rem] border border-line bg-blush/40 p-3.5">
         <p class="text-sm font-medium">Rusak, ganti ke butik</p>
         <input class="field mt-2" name="amount" inputmode="numeric" data-money placeholder="Nominal ganti" value="${plainAmount(item.costPrice)}" />
         <input class="field mt-2" name="note" placeholder="Catatan" />
         <label class="btn-ghost mt-2 w-full">${state.damageFile ? 'Ganti foto kerusakan' : 'Foto kerusakan'}
           <input class="hidden" data-damage-file type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
         </label>
-        ${state.damagePreview ? `<div class="mt-2 flex items-center gap-2.5 rounded-[1rem] bg-card p-2">
-          <img src="${state.damagePreview}" alt="Foto kerusakan" class="size-12 shrink-0 rounded-lg object-cover" />
+        ${state.damagePreview ? `<div class="mt-2 flex items-center gap-2.5 rounded-[0.25rem] bg-card p-2">
+          <img src="${state.damagePreview}" alt="Foto kerusakan" class="size-12 shrink-0 rounded-[0.2rem] object-cover" />
           <div class="min-w-0 flex-1">
             <p class="truncate text-xs font-medium">${esc(state.damageFile?.name || 'Foto terpilih')}</p>
             <button class="link text-xs" type="button" data-clear-damage-photo>Hapus foto</button>
           </div>
         </div>` : ''}
-        ${state.confirmDamage ? `<div class="mt-3 rounded-[1rem] border border-petal bg-card p-3 text-sm">
+        ${state.confirmDamage ? `<div class="mt-3 rounded-[0.25rem] border border-petal bg-card p-3 text-sm">
           <p class="font-medium">Yakin tandai barang ini rusak?</p>
           <div class="mt-2 flex gap-2">
             <button class="btn flex-1" type="submit">Ya, tandai rusak</button>
@@ -278,7 +278,7 @@ export function mountItems(root) {
           <label class="btn-ghost">Galeri<input class="hidden" data-file type="file" accept="image/jpeg,image/png,image/webp" /></label>
           <label class="btn-ghost">Kamera<input class="hidden" data-file type="file" accept="image/jpeg,image/png,image/webp" capture="environment" /></label>
         </div>
-        ${state.preview ? `<img src="${state.preview}" alt="" class="mt-3 h-52 w-full rounded-[1.2rem] object-cover" />` : ''}
+        ${state.preview ? `<img src="${state.preview}" alt="" class="mt-3 h-52 w-full rounded-[0.3rem] object-cover" />` : ''}
         <label class="mt-4 block text-sm">Butik
           <select class="field mt-1" name="boutiqueId" required>
             <option value="">Pilih butik</option>

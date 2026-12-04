@@ -99,10 +99,10 @@ export function mountMoney(root) {
       ${state.error ? `<p class="alert mt-3">${esc(state.error)}</p>` : ''}
       ${state.toast ? `<p class="toast mt-3">${esc(state.toast)}</p>` : ''}
       ${summary ? `<div class="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        ${stat('Masuk', summary.cashIn, 'tone-sage')}
-        ${stat('Keluar', summary.cashOut, 'tone-blush')}
-        ${stat('Laba', summary.profit, 'tone-latte')}
-        ${stat('Kas', summary.cashBalance, 'tone-lilac')}
+        ${stat('Masuk', summary.cashIn, 'tone-blush')}
+        ${stat('Keluar', summary.cashOut, 'tone-lilac')}
+        ${stat('Laba', summary.profit, 'tone-sage')}
+        ${stat('Kas', summary.cashBalance, 'tone-latte')}
       </div>
       <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
         ${stat('Hak butik', summary.boutiqueShare)}
@@ -149,7 +149,7 @@ export function mountMoney(root) {
   function renderDebtHint(form) {
     const debt = debtOf(form.elements.boutiqueId.value)
     form.querySelector('[data-debt-hint]').innerHTML = debt
-      ? `<div class="mt-2 flex items-center justify-between gap-2 rounded-[1rem] bg-blush/60 px-3.5 py-2 text-xs">
+      ? `<div class="mt-2 flex items-center justify-between gap-2 rounded-[0.25rem] bg-blush/60 px-3.5 py-2 text-xs">
           <span class="text-muted">Sisa hutang <strong class="font-medium text-ink">${rupiah(debt.debt)}</strong>${Number(debt.credit) > 0 ? ` · lebih bayar ${rupiah(debt.credit)}` : ''}</span>
           ${Number(debt.debt) > 0 ? '<button class="link font-medium" type="button" data-fill-debt>Isi lunas</button>' : ''}
         </div>`
@@ -159,8 +159,8 @@ export function mountMoney(root) {
   function renderExpensePhoto() {
     root.querySelector('[data-expense-label]').textContent = state.expenseFile ? 'Ganti foto nota' : 'Foto nota'
     root.querySelector('[data-expense-preview]').innerHTML = state.expensePreview
-      ? `<div class="mt-2 flex items-center gap-2.5 rounded-[1rem] bg-blush/60 p-2">
-          <img src="${state.expensePreview}" alt="Foto nota" class="size-12 shrink-0 rounded-lg object-cover" />
+      ? `<div class="mt-2 flex items-center gap-2.5 rounded-[0.25rem] bg-blush/60 p-2">
+          <img src="${state.expensePreview}" alt="Foto nota" class="size-12 shrink-0 rounded-[0.2rem] object-cover" />
           <div class="min-w-0 flex-1">
             <p class="truncate text-xs font-medium">${esc(state.expenseFile?.name || 'Nota terpilih')}</p>
             <button class="link text-xs" type="button" data-clear-expense-photo>Hapus foto</button>

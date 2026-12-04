@@ -45,14 +45,14 @@ export function renderShell(root, user) {
   const initial = esc((user.name || 'B').trim().slice(0, 1).toUpperCase())
   root.innerHTML = `
     <div class="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
-      <aside class="gingham hidden border-r border-line lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
+      <aside class="hidden bg-white border-r border-line lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
         <div class="px-6 pt-8 pb-7">
           ${brandMark()}
           <p class="mt-2 text-[0.65rem] font-semibold tracking-[0.22em] text-muted uppercase">Catatan titipan</p>
         </div>
         <nav class="flex flex-col gap-1 px-3">${nav}</nav>
         <div class="mt-auto px-4 pb-5">
-          <div class="flex items-center gap-3 rounded-[1.2rem] border border-line bg-white p-3">
+          <div class="flex items-center gap-3 rounded-[0.3rem] border border-line bg-white p-3">
             <span class="monogram">${initial}</span>
             <div class="min-w-0">
               <p class="truncate text-sm font-medium">${esc(user.name)}</p>
@@ -73,7 +73,7 @@ export function renderShell(root, user) {
         <main id="page" class="mx-auto w-full max-w-6xl px-4 pt-4 pb-32 lg:px-10 lg:py-10 lg:pb-12"></main>
       </div>
     </div>
-    <nav class="tabbar fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex overflow-hidden rounded-[1.8rem] border border-line bg-white/90 px-1 shadow-[0_16px_40px_-20px_rgba(43,34,32,0.45)] backdrop-blur-md lg:hidden">${tabs}</nav>
+    <nav class="tabbar fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex overflow-hidden rounded-[0.3rem] border border-line bg-white/90 px-1 shadow-[0_16px_40px_-20px_rgba(43,34,32,0.45)] backdrop-blur-md lg:hidden">${tabs}</nav>
   `
 }
 

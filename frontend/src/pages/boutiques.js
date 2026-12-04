@@ -107,7 +107,7 @@ export function mountBoutiques(root) {
           <h3 class="font-serif text-2xl leading-tight">${esc(boutique.name)}</h3>
           <p class="text-sm text-muted">${boutique.settlementType === 'FIXED_COST' ? 'Harga modal tetap' : `Bagi hasil ${esc(boutique.sharePercent)}%`}${boutique.phone ? ` · ${esc(boutique.phone)}` : ''}</p>
           ${boutique.notes ? `<p class="mt-1 text-xs text-muted">${esc(boutique.notes)}</p>` : ''}
-          ${boutique.active ? '' : '<p class="mt-2 inline-block rounded-full bg-blush px-2.5 py-0.5 text-xs text-clay">Nonaktif</p>'}
+          ${boutique.active ? '' : '<p class="mt-2 inline-block bg-blush px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-clay">Nonaktif</p>'}
         </div>
         <div class="flex shrink-0 gap-2">
           <button class="btn-ghost" type="button" data-edit="${boutique.id}">${editing ? 'Tutup' : 'Edit'}</button>
