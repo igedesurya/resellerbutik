@@ -70,14 +70,15 @@ public class CatalogService {
     public CatalogDtos.Shop shop() {
         AppProperties.Shop shop = properties.shop();
         if (shop == null) {
-            return new CatalogDtos.Shop("Butik", null, null, null);
+            return new CatalogDtos.Shop("Butik", null, null, null, null);
         }
         String name = shop.name() == null || shop.name().isBlank() ? "Butik" : shop.name().trim();
         return new CatalogDtos.Shop(
                 name,
                 clean(shop.whatsapp(), "\\D"),
                 clean(shop.instagram(), "[^A-Za-z0-9._]"),
-                clean(shop.tiktok(), "[^A-Za-z0-9._]"));
+                clean(shop.tiktok(), "[^A-Za-z0-9._]"),
+                clean(shop.shopee(), "[^A-Za-z0-9._]"));
     }
 
     /** Keeps only the characters a phone number or account name may have; null when nothing is left. */

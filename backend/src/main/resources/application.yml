@@ -44,6 +44,7 @@ app:
     # WhatsApp number for the "Tanya via WhatsApp" button, digits only with country code (e.g. 6281234567890).
     # Leave empty to hide the button.
     whatsapp: ${APP_SHOP_WHATSAPP:}
-    # Instagram and TikTok account names (without @). Leave empty to hide their icons.
+    # Instagram, TikTok and Shopee account names (without @). Leave empty to hide their icons.
     instagram: ${APP_SHOP_INSTAGRAM:}
     tiktok: ${APP_SHOP_TIKTOK:}
+    shopee: ${APP_SHOP_SHOPEE:}

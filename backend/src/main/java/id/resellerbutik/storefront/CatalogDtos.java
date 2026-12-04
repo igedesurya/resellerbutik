@@ -15,6 +15,6 @@ public final class CatalogDtos {
     public record CatalogItem(UUID id, String name, BigDecimal price, UUID photoId) {
     }
 
-    public record Shop(String name, String whatsapp, String instagram, String tiktok) {
+    public record Shop(String name, String whatsapp, String instagram, String tiktok, String shopee) {
     }
 }

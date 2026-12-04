@@ -29,8 +29,9 @@ public record AppProperties(
 
     /**
      * Public shop details shown on the catalog. {@code whatsapp} is digits with country code
-     * (6281234567890); {@code instagram} and {@code tiktok} are account names without the @.
+     * (6281234567890); {@code instagram}, {@code tiktok} and {@code shopee} are account names
+     * without the @ (the Shopee one is the shop's username in shopee.co.id/username).
      */
-    public record Shop(String name, String whatsapp, String instagram, String tiktok) {
+    public record Shop(String name, String whatsapp, String instagram, String tiktok, String shopee) {
     }
 }
