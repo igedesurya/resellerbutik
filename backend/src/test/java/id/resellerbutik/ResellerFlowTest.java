@@ -133,6 +133,18 @@ class ResellerFlowTest {
         assertMoney(summary, "cashBalance", "170000.00");
         assertMoney(summary, "totalDebt", "140000.00");
 
+        JsonNode feed = json(get("/api/finance/transactions").param("size", "4")
+                .header("Authorization", "Bearer " + token));
+        assertThat(feed.get("totalItems").asLong()).isEqualTo(6);
+        assertThat(feed.get("items")).hasSize(4);
+        assertThat(feed.get("hasNext").asBoolean()).isTrue();
+        JsonNode kemeja = json(get("/api/finance/transactions").param("q", "kemeja")
+                .header("Authorization", "Bearer " + token));
+        assertThat(kemeja.get("totalItems").asLong()).isEqualTo(2);
+        JsonNode byBoutique = json(get("/api/finance/transactions").param("q", "butik b")
+                .header("Authorization", "Bearer " + token));
+        assertThat(byBoutique.get("totalItems").asLong()).isEqualTo(1);
+
         JsonNode debts = json(get("/api/finance/debts").header("Authorization", "Bearer " + token));
         JsonNode fixedDebt = findBy(debts, "boutiqueId", fixedId);
         assertMoney(fixedDebt, "debt", "0.00");
@@ -158,9 +170,14 @@ class ResellerFlowTest {
                         .content("{\"username\":\"butikb\",\"password\":\"butikb123\",\"name\":\"Butik B\"}"))
                 .andExpect(status().isOk());
         String boutiqueToken = token(loginResult("butikb", "butikb123"));
-        JsonNode visible = json(get("/api/items").header("Authorization", "Bearer " + boutiqueToken));
+        JsonNode visible = json(get("/api/items").header("Authorization", "Bearer " + boutiqueToken)).get("items");
         assertThat(visible).hasSize(1);
         assertThat(visible.get(0).get("id").asText()).isEqualTo(splitItem);
+        JsonNode spoofed = json(get("/api/items")
+                .param("boutiqueId", fixedId)
+                .header("Authorization", "Bearer " + boutiqueToken)).get("items");
+        assertThat(spoofed).hasSize(1);
+        assertThat(spoofed.get(0).get("id").asText()).isEqualTo(splitItem);
         mockMvc.perform(get("/api/finance/summary").header("Authorization", "Bearer " + boutiqueToken))
                 .andExpect(status().isForbidden());
         JsonNode portal = json(get("/api/portal/summary").header("Authorization", "Bearer " + boutiqueToken));
@@ -179,6 +196,48 @@ class ResellerFlowTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/items").header("Authorization", "Bearer " + staffToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void searchAndPaginationRunInTheDatabase() throws Exception {
+        String token = token(loginResult("owner", "owner123"));
+        String linen = createBoutique(token, Map.of("name", "Rumah Linen Cari", "settlementType", "FIXED_COST"));
+        String other = createBoutique(token, Map.of("name", "Atelier Cari", "settlementType", "FIXED_COST"));
+        createItem(token, linen, "100000", "50000", "Blouse Renda Cari");
+        createItem(token, linen, "100000", "50000", "Rok Plisket Cari");
+        createItem(token, other, "100000", "50000", "Dress Satin Cari");
+        createItem(token, other, "100000", "50000", "Diskon 50% Cari");
+
+        JsonNode byName = json(get("/api/items").param("q", "renda cari").header("Authorization", "Bearer " + token));
+        assertThat(byName.get("totalItems").asLong()).isEqualTo(1);
+        assertThat(byName.get("items").get(0).get("name").asText()).isEqualTo("Blouse Renda Cari");
+
+        JsonNode byBoutique = json(get("/api/items").param("q", "LINEN CARI").header("Authorization", "Bearer " + token));
+        assertThat(byBoutique.get("totalItems").asLong()).isEqualTo(2);
+
+        JsonNode literalPercent = json(get("/api/items").param("q", "50%").header("Authorization", "Bearer " + token));
+        assertThat(literalPercent.get("totalItems").asLong()).isEqualTo(1);
+
+        JsonNode first = json(get("/api/items").param("q", "cari").param("size", "3")
+                .header("Authorization", "Bearer " + token));
+        assertThat(first.get("items")).hasSize(3);
+        assertThat(first.get("totalItems").asLong()).isEqualTo(4);
+        assertThat(first.get("totalPages").asInt()).isEqualTo(2);
+        assertThat(first.get("hasNext").asBoolean()).isTrue();
+        JsonNode second = json(get("/api/items").param("q", "cari").param("size", "3").param("page", "1")
+                .header("Authorization", "Bearer " + token));
+        assertThat(second.get("items")).hasSize(1);
+        assertThat(second.get("hasNext").asBoolean()).isFalse();
+
+        JsonNode capped = json(get("/api/items").param("size", "100000").header("Authorization", "Bearer " + token));
+        assertThat(capped.get("size").asInt()).isEqualTo(100);
+
+        JsonNode boutiques = json(get("/api/boutiques").param("q", "cari").header("Authorization", "Bearer " + token));
+        assertThat(boutiques.get("totalItems").asLong()).isEqualTo(2);
+        assertThat(boutiques.get("items").get(0).get("name").asText()).isEqualTo("Atelier Cari");
+
+        JsonNode staff = json(get("/api/users").param("role", "STAFF").header("Authorization", "Bearer " + token));
+        assertThat(staff.get("items")).allSatisfy(user -> assertThat(user.get("role").asText()).isEqualTo("STAFF"));
     }
 
     @Test

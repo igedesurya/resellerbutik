@@ -1,6 +1,8 @@
 package id.resellerbutik.finance;
 
 import id.resellerbutik.common.AuthUser;
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -35,10 +37,11 @@ public class FinanceController {
     }
 
     @GetMapping("/transactions")
-    public List<FinanceDtos.Tx> transactions(
+    public PageResponse<FinanceDtos.Tx> transactions(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return finance.transactions(from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            PageQuery query) {
+        return finance.transactions(from, to, query);
     }
 
     @GetMapping("/debts")
@@ -47,8 +50,10 @@ public class FinanceController {
     }
 
     @GetMapping("/payables")
-    public List<FinanceDtos.PayableView> payables(@RequestParam(required = false) UUID boutiqueId) {
-        return finance.openPayables(boutiqueId);
+    public PageResponse<FinanceDtos.PayableView> payables(
+            @RequestParam(required = false) UUID boutiqueId,
+            PageQuery query) {
+        return finance.openPayables(boutiqueId, query);
     }
 
     @PostMapping("/payments")

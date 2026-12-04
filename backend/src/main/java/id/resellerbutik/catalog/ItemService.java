@@ -3,6 +3,9 @@ package id.resellerbutik.catalog;
 import id.resellerbutik.common.ApiException;
 import id.resellerbutik.common.AuthUser;
 import id.resellerbutik.common.Money;
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
+import id.resellerbutik.common.Specs;
 import id.resellerbutik.common.Text;
 import id.resellerbutik.domain.Boutique;
 import id.resellerbutik.domain.Item;
@@ -24,6 +27,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -50,19 +55,23 @@ public class ItemService {
         this.finance = finance;
     }
 
+    private static final Sort NEWEST = Sort.by(Sort.Order.desc("receivedAt"), Sort.Order.desc("id"));
+
+    /**
+     * One page of items, filtered and searched in the database.
+     * A boutique account is always scoped to its own items, whatever it passes as boutiqueId.
+     */
     @Transactional(readOnly = true)
-    public List<ItemDtos.ItemResponse> list(ItemStatus status, AuthUser user) {
-        List<Item> rows;
-        if (user.role() == Role.BOUTIQUE) {
-            rows = status == null
-                    ? items.findByBoutiqueIdOrderByReceivedAtDesc(user.boutiqueId())
-                    : items.findByBoutiqueIdAndStatusOrderByReceivedAtDesc(user.boutiqueId(), status);
-        } else if (status == null) {
-            rows = items.findAllByOrderByReceivedAtDesc();
-        } else {
-            rows = items.findByStatusOrderByReceivedAtDesc(status);
-        }
-        return map(rows);
+    public PageResponse<ItemDtos.ItemResponse> list(
+            ItemStatus status, UUID boutiqueId, PageQuery query, AuthUser user) {
+        UUID scope = user.role() == Role.BOUTIQUE ? user.boutiqueId() : boutiqueId;
+        Specification<Item> where = Specification.allOf(
+                Specs.equal("status", status),
+                Specs.equal("boutiqueId", scope),
+                Specs.anyOf(
+                        Specs.contains(query.q(), "name"),
+                        Specs.containsIn(query.q(), "boutiqueId", Boutique.class, "name")));
+        return PageResponse.of(items.findAll(where, query.pageable(NEWEST)), this::map);
     }
 
     @Transactional

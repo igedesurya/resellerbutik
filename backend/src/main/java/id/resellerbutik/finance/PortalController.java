@@ -1,7 +1,8 @@
 package id.resellerbutik.finance;
 
 import id.resellerbutik.common.AuthUser;
-import java.util.List;
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,12 +26,14 @@ public class PortalController {
     }
 
     @GetMapping("/payments")
-    public List<FinanceDtos.PaymentView> payments(@AuthenticationPrincipal AuthUser user) {
-        return finance.portalPayments(user);
+    public PageResponse<FinanceDtos.PaymentView> payments(
+            PageQuery query, @AuthenticationPrincipal AuthUser user) {
+        return finance.portalPayments(user, query);
     }
 
     @GetMapping("/payables")
-    public List<FinanceDtos.PayableView> payables(@AuthenticationPrincipal AuthUser user) {
-        return finance.portalPayables(user);
+    public PageResponse<FinanceDtos.PayableView> payables(
+            PageQuery query, @AuthenticationPrincipal AuthUser user) {
+        return finance.portalPayables(user, query);
     }
 }

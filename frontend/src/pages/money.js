@@ -1,4 +1,5 @@
 import { api, withQuery } from '../api'
+import { bindList, createList, emptyState, pager, searchBox } from '../list'
 import { esc, localDate, monthStart, rupiah, waktu } from '../format'
 
 export function mountMoney(root) {
@@ -6,53 +7,88 @@ export function mountMoney(root) {
     from: monthStart(),
     to: localDate(),
     summary: null,
-    rows: [],
     debts: [],
     error: '',
     toast: '',
     busy: false,
   }
+  const feed = createList({
+    path: '/api/finance/transactions',
+    size: 20,
+    params: () => ({ from: state.from, to: state.to }),
+    onChange: renderFeed,
+  })
+  root.innerHTML = `
+    <div data-top></div>
+    <section data-list-anchor class="mt-8 scroll-mt-6">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <h2 class="section-title">Riwayat</h2>
+        ${searchBox(feed, { placeholder: 'Cari transaksi atau butik…', className: 'w-full sm:w-72' })}
+      </div>
+      <div data-feed class="mt-3"></div>
+    </section>
+  `
+  const unbind = bindList(root, feed)
   root.addEventListener('submit', onSubmit)
   load()
 
   async function load() {
     try {
       state.summary = await api(withQuery('/api/finance/summary', { from: state.from, to: state.to }))
-      state.rows = await api(withQuery('/api/finance/transactions', { from: state.from, to: state.to }))
       state.debts = await api('/api/finance/debts')
       state.error = ''
     } catch (err) {
       state.error = err.message
     }
     render()
+    await feed.reset()
+  }
+
+  function renderFeed() {
+    const box = root.querySelector('[data-feed]')
+    const { items, loaded, loading, error } = feed.state
+    box.classList.toggle('is-loading', loading && loaded)
+    box.innerHTML = `
+      ${error ? `<p class="alert mb-3">${esc(error)}</p>` : ''}
+      <ul class="card divide-y divide-line py-1">
+        ${!loaded ? '<li class="py-3 text-sm text-muted">Memuat…</li>' : items.length === 0 ? `<li class="py-4 text-center">${emptyState(feed, {
+          noun: 'transaksi',
+          empty: '<p class="text-sm text-muted">Belum ada transaksi pada periode ini.</p>',
+        })}</li>` : items.map((row) => `
+          <li class="flex items-start justify-between gap-3 py-3.5 text-sm">
+            <span><span class="block">${esc(row.label)}</span><span class="text-muted">${waktu(row.at)}${row.boutiqueName ? ` · ${esc(row.boutiqueName)}` : ''}</span></span>
+            <span class="shrink-0 font-medium tabular-nums ${row.direction === 'IN' ? 'text-moss' : 'text-clay'}">${row.direction === 'IN' ? '+' : '−'}${rupiah(row.amount)}</span>
+          </li>`).join('')}
+      </ul>
+      ${loaded ? pager(feed, { noun: 'transaksi' }) : ''}`
   }
 
   function render() {
     const summary = state.summary
-    root.innerHTML = `
-      <p class="text-xs tracking-[0.18em] text-stone-500 uppercase">Kas</p>
-      <h1 class="font-serif text-4xl">Uang</h1>
-      <form class="mt-4 flex flex-wrap items-end gap-2" data-form="range">
-        <label class="text-sm">Dari<input class="field mt-1" type="date" name="from" value="${state.from}" /></label>
-        <label class="text-sm">Sampai<input class="field mt-1" type="date" name="to" value="${state.to}" /></label>
+    root.querySelector('[data-top]').innerHTML = `
+      <p class="eyebrow">Kas</p>
+      <h1 class="page-title">Uang</h1>
+      <form class="card mt-5 flex flex-wrap items-end gap-2" data-form="range">
+        <label class="min-w-36 flex-1 text-sm">Dari<input class="field mt-1" type="date" name="from" value="${state.from}" /></label>
+        <label class="min-w-36 flex-1 text-sm">Sampai<input class="field mt-1" type="date" name="to" value="${state.to}" /></label>
         <button class="btn" type="submit">Lihat</button>
       </form>
-      ${state.error ? `<p class="mt-3 text-sm text-rose-700">${esc(state.error)}</p>` : ''}
-      ${state.toast ? `<p class="mt-3 text-sm text-moss">${esc(state.toast)}</p>` : ''}
-      ${summary ? `<div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      ${state.error ? `<p class="alert mt-3">${esc(state.error)}</p>` : ''}
+      ${state.toast ? `<p class="toast mt-3">${esc(state.toast)}</p>` : ''}
+      ${summary ? `<div class="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
         ${stat('Masuk', summary.cashIn, true)}
         ${stat('Keluar', summary.cashOut)}
         ${stat('Laba', summary.profit)}
         ${stat('Kas', summary.cashBalance)}
       </div>
-      <div class="mt-3 grid gap-3 sm:grid-cols-3">
+      <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
         ${stat('Hak butik', summary.boutiqueShare)}
         ${stat('Ganti rugi', summary.damageCost)}
         ${stat('Pengeluaran', summary.expensesOut)}
       </div>` : ''}
       <div class="mt-5 grid gap-3 lg:grid-cols-2">
-        <form class="rounded-[1.3rem] bg-card p-4" data-form="expense">
-          <h2 class="font-serif text-2xl">Pengeluaran</h2>
+        <form class="card" data-form="expense">
+          <h2 class="section-title">Pengeluaran</h2>
           <div class="mt-3 grid gap-2 sm:grid-cols-2">
             <input class="field" name="amount" inputmode="decimal" placeholder="Nominal" required />
             <input class="field" name="category" placeholder="Ongkir, plastik, iklan" value="Ongkir" required />
@@ -64,8 +100,8 @@ export function mountMoney(root) {
           </label>
           <button class="btn mt-4" type="submit">Simpan</button>
         </form>
-        <form class="rounded-[1.3rem] bg-card p-4" data-form="pay">
-          <h2 class="font-serif text-2xl">Bayar butik</h2>
+        <form class="card" data-form="pay">
+          <h2 class="section-title">Bayar butik</h2>
           <select class="field mt-3" name="boutiqueId" required>
             <option value="">Pilih butik</option>
             ${state.debts.map((debt) => `<option value="${debt.boutiqueId}">${esc(debt.name)} · hutang ${rupiah(debt.debt)}</option>`).join('')}
@@ -78,20 +114,13 @@ export function mountMoney(root) {
           <button class="btn mt-4" type="submit">Bayar</button>
         </form>
       </div>
-      <ul class="mt-5 grid gap-2">
-        ${state.rows.length === 0 ? '<li class="rounded-[1.3rem] bg-card p-4 text-sm text-stone-500">Belum ada transaksi pada periode ini.</li>' : state.rows.map((row) => `
-          <li class="flex items-start justify-between gap-3 rounded-[1.2rem] bg-card px-4 py-3 text-sm">
-            <span><span class="block">${esc(row.label)}</span><span class="text-stone-500">${waktu(row.at)}${row.boutiqueName ? ` · ${esc(row.boutiqueName)}` : ''}</span></span>
-            <span class="${row.direction === 'IN' ? 'text-moss' : 'text-clay'}">${row.direction === 'IN' ? '+' : '−'}${rupiah(row.amount)}</span>
-          </li>`).join('')}
-      </ul>
     `
   }
 
   function stat(label, value, dark) {
-    return `<article class="${dark ? 'bg-ink text-stone-100' : 'bg-card'} rounded-[1.2rem] p-4">
-      <p class="text-sm ${dark ? 'text-stone-400' : 'text-stone-500'}">${label}</p>
-      <p class="mt-2 font-serif text-2xl">${rupiah(value)}</p>
+    return `<article class="${dark ? 'card-feature' : 'card'}">
+      <p class="stat-label">${label}</p>
+      <p class="stat-value text-[1.6rem]">${rupiah(value)}</p>
     </article>`
   }
 
@@ -135,4 +164,6 @@ export function mountMoney(root) {
       render()
     }
   }
+
+  return unbind
 }

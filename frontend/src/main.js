@@ -69,9 +69,11 @@ async function show(path) {
     })
   }
   setActive(path)
-  const page = root.querySelector('#page')
-  page.innerHTML = ''
-  cleanup = (await pages[path](page)) || (() => {})
+  // A fresh element per visit: listeners a page attaches die with it, instead of piling up on #page
+  // and firing on other pages' forms.
+  const view = document.createElement('div')
+  root.querySelector('#page').replaceChildren(view)
+  cleanup = (await pages[path](view)) || (() => {})
 }
 
 window.addEventListener('popstate', () => show(location.pathname))

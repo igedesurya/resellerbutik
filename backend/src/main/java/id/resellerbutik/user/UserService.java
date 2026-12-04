@@ -2,12 +2,20 @@ package id.resellerbutik.user;
 
 import id.resellerbutik.common.ApiException;
 import id.resellerbutik.common.AuthUser;
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
+import id.resellerbutik.common.Specs;
 import id.resellerbutik.common.Text;
 import id.resellerbutik.domain.Role;
 import id.resellerbutik.domain.UserAccount;
 import id.resellerbutik.repo.UserAccountRepository;
-import java.util.List;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,9 +31,22 @@ public class UserService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    private static final Sort BY_NAME = Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"));
+
     @Transactional(readOnly = true)
-    public List<UserDtos.UserView> list() {
-        return users.findAllByOrderByNameAsc().stream().map(UserService::toView).toList();
+    public PageResponse<UserDtos.UserView> list(Role role, PageQuery query) {
+        Specification<UserAccount> where = Specification.allOf(
+                Specs.equal("role", role),
+                Specs.contains(query.q(), "name", "username"));
+        return PageResponse.of(
+                users.findAll(where, query.pageable(BY_NAME)),
+                rows -> rows.stream().map(UserService::toView).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, UserAccount> accountsFor(Collection<UUID> boutiqueIds) {
+        return users.findByBoutiqueIdIn(boutiqueIds).stream()
+                .collect(Collectors.toMap(UserAccount::getBoutiqueId, Function.identity(), (a, b) -> a));
     }
 
     @Transactional

@@ -1,7 +1,9 @@
 package id.resellerbutik.user;
 
 import id.resellerbutik.common.AuthUser;
-import java.util.List;
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
+import id.resellerbutik.domain.Role;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -25,8 +28,8 @@ public class UserController {
 
     @GetMapping
     @PreAuthorize("hasRole('OWNER')")
-    public List<UserDtos.UserView> list() {
-        return users.list();
+    public PageResponse<UserDtos.UserView> list(@RequestParam(required = false) Role role, PageQuery query) {
+        return users.list(role, query);
     }
 
     @PostMapping

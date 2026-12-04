@@ -1,5 +1,7 @@
 package id.resellerbutik.boutique;
 
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
 import id.resellerbutik.user.UserDtos;
 import java.util.List;
 import java.util.UUID;
@@ -10,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -23,9 +26,17 @@ public class BoutiqueController {
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('OWNER')")
+    public PageResponse<BoutiqueDtos.BoutiqueView> list(
+            @RequestParam(required = false) Boolean active,
+            PageQuery query) {
+        return boutiques.list(active, query);
+    }
+
+    @GetMapping("/options")
     @PreAuthorize("hasAnyRole('OWNER','STAFF')")
-    public List<BoutiqueDtos.BoutiqueView> list() {
-        return boutiques.list();
+    public List<BoutiqueDtos.Option> options() {
+        return boutiques.options();
     }
 
     @PostMapping

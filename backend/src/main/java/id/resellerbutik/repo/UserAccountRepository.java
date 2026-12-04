@@ -6,8 +6,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> {
+public interface UserAccountRepository extends JpaRepository<UserAccount, UUID>, JpaSpecificationExecutor<UserAccount> {
 
     Optional<UserAccount> findByUsername(String username);
 
@@ -17,5 +18,5 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     boolean existsByBoutiqueId(UUID boutiqueId);
 
-    List<UserAccount> findAllByOrderByNameAsc();
+    List<UserAccount> findByBoutiqueIdIn(java.util.Collection<UUID> boutiqueIds);
 }

@@ -1,4 +1,5 @@
-import { api, session, withQuery } from '../api'
+import { api, session } from '../api'
+import { bindList, createList, emptyState, pager, searchBox } from '../list'
 import { esc, plainAmount, rupiah, statusLabel } from '../format'
 import { paintPhotos } from '../photos'
 
@@ -13,10 +14,8 @@ const FILTERS = [
 export function mountItems(root) {
   const staff = session.user?.role !== 'BOUTIQUE'
   const state = {
-    items: [],
     boutiques: [],
     status: staff ? 'IN_STOCK' : '',
-    query: '',
     selectedId: '',
     adding: false,
     more: false,
@@ -26,119 +25,137 @@ export function mountItems(root) {
     file: null,
     preview: '',
   }
+  const list = createList({
+    path: '/api/items',
+    params: () => ({ status: state.status }),
+    onChange: () => {
+      if (state.selectedId && !list.state.items.some((item) => item.id === state.selectedId)) state.selectedId = ''
+      render({ overlay: !state.adding })
+    },
+  })
 
+  root.innerHTML = `
+    <div class="flex items-end justify-between gap-3">
+      <div>
+        <p class="eyebrow">Rak</p>
+        <h1 class="page-title">Barang</h1>
+        <p class="mt-2 text-sm text-muted">${staff ? 'Ketuk barang, lalu catat laku.' : 'Barang titipan butik ini.'}</p>
+      </div>
+      ${staff ? '<button class="btn" type="button" data-add><span aria-hidden="true" class="text-lg leading-none">+</span> Tambah</button>' : ''}
+    </div>
+    <div data-filters class="-mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0"></div>
+    ${searchBox(list, { placeholder: 'Cari nama barang atau butik…', className: 'mt-3' })}
+    <div data-msgs></div>
+    <div data-list-anchor class="mt-5 scroll-mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
+      <div data-results></div>
+      <aside data-aside class="sticky top-10 hidden lg:block"></aside>
+    </div>
+    <div data-overlay></div>
+  `
+  const unbind = bindList(root, list)
   root.addEventListener('click', onClick)
   root.addEventListener('submit', onSubmit)
-  root.addEventListener('input', onInput)
   root.addEventListener('change', onChange)
+  render()
   load()
 
   async function load() {
     try {
-      if (staff && state.boutiques.length === 0) state.boutiques = await api('/api/boutiques')
-      state.items = await api(withQuery('/api/items', { status: state.status }))
-      if (state.selectedId && !state.items.some((item) => item.id === state.selectedId)) state.selectedId = ''
+      if (staff && state.boutiques.length === 0) state.boutiques = await api('/api/boutiques/options')
       state.error = ''
     } catch (err) {
       state.error = err.message
     }
-    render()
-  }
-
-  function visible() {
-    const query = state.query.trim().toLowerCase()
-    return state.items.filter((item) => {
-      if (!query) return true
-      return `${item.name} ${item.boutiqueName}`.toLowerCase().includes(query)
-    })
+    await list.load()
   }
 
   function selected() {
-    return state.items.find((item) => item.id === state.selectedId) || null
+    return list.state.items.find((item) => item.id === state.selectedId) || null
   }
 
-  function boutique() {
-    const select = root.querySelector('[name="boutiqueId"]')
-    const id = select?.value
-    return state.boutiques.find((row) => row.id === id)
-  }
-
-  function render() {
+  /** Re-renders everything except the search box, so typing keeps focus. */
+  function render({ overlay = true } = {}) {
     const item = selected()
-    const rows = visible()
-    root.innerHTML = `
-      <div class="flex items-end justify-between gap-3">
-        <div>
-          <p class="text-xs tracking-[0.18em] text-stone-500 uppercase">Rak</p>
-          <h1 class="font-serif text-4xl leading-none">Barang</h1>
-          <p class="mt-2 text-sm text-stone-500">${staff ? 'Ketuk barang, lalu catat laku.' : 'Barang titipan butik ini.'}</p>
-        </div>
-        ${staff ? '<button class="btn" type="button" data-add>Tambah</button>' : ''}
-      </div>
-      <div class="mt-5 flex gap-2 overflow-x-auto pb-1">
-        ${FILTERS.map((filter) => `
-          <button class="chip shrink-0" type="button" data-filter="${filter.id}" aria-pressed="${state.status === filter.id}">${filter.label}</button>
-        `).join('')}
-      </div>
-      <input id="find" class="field mt-3" placeholder="Cari nama atau butik" value="${esc(state.query)}" />
-      ${state.error ? `<p class="mt-3 text-sm text-rose-700">${esc(state.error)}</p>` : ''}
-      ${state.toast ? `<p class="mt-3 text-sm text-moss">${esc(state.toast)}</p>` : ''}
-      <div class="mt-5 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
-        <div>
-          ${rows.length === 0 ? empty() : `<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">${rows.map(card).join('')}</div>`}
-        </div>
-        <aside class="sticky top-6 hidden lg:block">${item ? panel(item) : hint()}</aside>
-      </div>
-      ${item ? `<div class="lg:hidden"><button class="fixed inset-0 z-30 bg-ink/40" type="button" data-close aria-label="Tutup"></button><div class="sheet">${panel(item)}</div></div>` : ''}
-      ${state.adding ? addSheet() : ''}
-    `
+    const rows = list.state.items
+    const error = state.error || list.state.error
+    root.querySelector('[data-filters]').innerHTML = FILTERS.map((filter) => `
+      <button class="chip shrink-0" type="button" data-filter="${filter.id}" aria-pressed="${state.status === filter.id}">${filter.label}</button>
+    `).join('')
+    root.querySelector('[data-msgs]').innerHTML = `
+      ${error ? `<p class="alert mt-3">${esc(error)}</p>` : ''}
+      ${state.toast ? `<p class="toast mt-3">${esc(state.toast)}</p>` : ''}`
+    const results = root.querySelector('[data-results]')
+    results.classList.toggle('is-loading', list.state.loading && list.state.loaded)
+    results.innerHTML = !list.state.loaded
+      ? skeleton()
+      : rows.length === 0
+        ? empty()
+        : `<div class="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">${rows.map(card).join('')}</div>${pager(list, { noun: 'barang' })}`
+    root.querySelector('[data-aside]').innerHTML = item ? panel(item) : hint()
+    if (overlay) {
+      root.querySelector('[data-overlay]').innerHTML = `
+        ${item ? `<div class="lg:hidden"><button class="scrim" type="button" data-close aria-label="Tutup"></button><div class="sheet"><div class="grabber"></div>${panel(item)}</div></div>` : ''}
+        ${state.adding ? addSheet() : ''}`
+    }
     paintPhotos(root)
+  }
+
+  function skeleton() {
+    return `<div class="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">${'<div><div class="look animate-pulse"></div><div class="mt-2.5 h-4 w-3/4 rounded-full bg-blush"></div></div>'.repeat(6)}</div>`
   }
 
   function empty() {
     const label = FILTERS.find((filter) => filter.id === state.status)?.label || 'barang'
-    return `<div class="rounded-[1.4rem] border border-dashed border-line bg-card px-6 py-16 text-center">
-      <p class="font-serif text-3xl">Rak kosong</p>
-      <p class="mt-2 text-sm text-stone-500">Belum ada ${esc(label.toLowerCase())}.</p>
+    return `<div class="rounded-[1.4rem] border border-dashed border-petal bg-blush/40 px-6 py-16 text-center">
+      <p class="sparkle text-2xl">✦</p>
+      ${emptyState(list, {
+        noun: 'barang',
+        empty: `<p class="mt-2 font-serif text-3xl italic">Rak masih kosong</p>
+          <p class="mt-2 text-sm text-muted">Belum ada ${esc(label.toLowerCase())}.</p>`,
+      })}
     </div>`
   }
 
   function hint() {
-    return `<div class="rounded-[1.4rem] bg-ink px-6 py-8 text-stone-100">
-      <p class="font-serif text-3xl leading-tight">Pilih satu barang.</p>
-      <p class="mt-3 text-sm text-stone-300">Harga jual sudah terisi. Tinggal tekan catat laku.</p>
+    return `<div class="card-feature px-6 py-9">
+      <p class="sparkle text-xl">✦</p>
+      <p class="mt-2 font-serif text-3xl leading-tight italic">Pilih satu barang.</p>
+      <p class="mt-3 text-sm text-ink/70">Harga jual sudah terisi. Tinggal tekan catat laku.</p>
     </div>`
   }
 
   function card(item) {
     const sold = item.status !== 'IN_STOCK'
-    return `<button class="text-left" type="button" data-item="${item.id}">
+    return `<button class="text-left" type="button" data-item="${item.id}" aria-current="${item.id === state.selectedId}">
       <div class="look relative">
-        ${item.photoId ? `<img data-photo="${item.photoId}" alt="" class="h-full w-full object-cover opacity-0 ${sold ? 'grayscale' : ''}" />` : `<span class="absolute inset-0 grid place-items-center font-serif text-4xl text-ink/30">${esc(item.name.slice(0, 1))}</span>`}
-        <span class="absolute left-2 top-2 rounded-full bg-card/95 px-2 py-1 text-[11px] font-medium">${statusLabel[item.status]}</span>
+        ${item.photoId ? `<img data-photo="${item.photoId}" alt="" class="h-full w-full object-cover opacity-0 transition-opacity duration-300 ${sold ? 'grayscale-[60%]' : ''}" />` : `<span class="absolute inset-0 grid place-items-center font-serif text-5xl italic text-rose/40">${esc(item.name.slice(0, 1))}</span>`}
+        <span class="badge ${item.status === 'SOLD' ? 'badge-sold' : ''} absolute left-2.5 top-2.5">${statusLabel[item.status]}</span>
       </div>
-      <p class="mt-2 truncate text-sm font-medium">${esc(item.name)}</p>
-      <p class="truncate text-xs text-stone-500">${esc(item.boutiqueName)}</p>
-      <p class="text-sm">${rupiah(item.soldPrice || item.listPrice)}</p>
+      <p class="mt-2.5 truncate font-serif text-[1.15rem] leading-tight">${esc(item.name)}</p>
+      <p class="truncate text-xs text-muted">${esc(item.boutiqueName)}</p>
+      <p class="mt-1 text-sm font-medium text-rose-deep tabular-nums">${rupiah(item.soldPrice || item.listPrice)}</p>
     </button>`
   }
 
   function panel(item) {
-    return `<article class="rounded-[1.4rem] bg-card p-4 shadow-[0_16px_40px_rgba(28,22,18,0.06)]">
+    return `<article class="card lg:p-5">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <p class="text-xs tracking-[0.16em] text-stone-500 uppercase">${statusLabel[item.status]}</p>
-          <h2 class="font-serif text-3xl leading-none">${esc(item.name)}</h2>
-          <p class="mt-1 text-sm text-stone-500">${esc(item.boutiqueName)}</p>
+          <p class="eyebrow">${statusLabel[item.status]}</p>
+          <h2 class="mt-1 font-serif text-3xl leading-none">${esc(item.name)}</h2>
+          <p class="mt-1 text-sm text-muted">${esc(item.boutiqueName)}</p>
         </div>
-        <button class="btn-ghost lg:hidden" type="button" data-close>Tutup</button>
+        <button class="btn-ghost size-10 min-h-10 shrink-0 p-0 lg:hidden" type="button" data-close aria-label="Tutup">✕</button>
       </div>
       <div class="swatch mt-4">
-        ${item.photoId ? `<img data-photo="${item.photoId}" alt="" class="h-full w-full object-cover opacity-0" />` : `<span class="grid h-full place-items-center font-serif text-6xl text-ink/25">${esc(item.name.slice(0, 1))}</span>`}
+        ${item.photoId ? `<img data-photo="${item.photoId}" alt="" class="h-full w-full object-cover opacity-0" />` : `<span class="grid h-full place-items-center font-serif text-6xl italic text-rose/35">${esc(item.name.slice(0, 1))}</span>`}
       </div>
-      <p class="mt-4 text-sm">Harga di rak ${rupiah(item.listPrice)}</p>
-      ${item.costPrice ? `<p class="text-sm text-stone-500">Ke butik ${rupiah(item.costPrice)}</p>` : ''}
-      ${item.soldPrice ? `<p class="mt-1 text-sm">Laku ${rupiah(item.soldPrice)} · hak butik ${rupiah(item.boutiqueShare)}</p>` : ''}
+      <dl class="mt-4 divide-y divide-line text-sm">
+        <div class="flex justify-between py-2"><dt class="text-muted">Harga di rak</dt><dd class="tabular-nums">${rupiah(item.listPrice)}</dd></div>
+        ${item.costPrice ? `<div class="flex justify-between py-2"><dt class="text-muted">Ke butik</dt><dd class="tabular-nums">${rupiah(item.costPrice)}</dd></div>` : ''}
+        ${item.soldPrice ? `<div class="flex justify-between py-2"><dt class="text-muted">Laku</dt><dd class="tabular-nums font-medium text-rose-deep">${rupiah(item.soldPrice)}</dd></div>
+        <div class="flex justify-between py-2"><dt class="text-muted">Hak butik</dt><dd class="tabular-nums">${rupiah(item.boutiqueShare)}</dd></div>` : ''}
+      </dl>
       ${staff && item.status === 'IN_STOCK' ? sellBox(item) : ''}
       ${staff && item.status === 'SOLD' ? `
         <div class="mt-4 grid gap-2">
@@ -156,10 +173,10 @@ export function mountItems(root) {
       </label>
       <button class="btn-sell sticky bottom-0 mt-3" type="submit" ${state.busy ? 'disabled' : ''}>Catat laku</button>
     </form>
-    <button class="mt-3 text-sm text-stone-500 underline" type="button" data-more>${state.more ? 'Sembunyikan' : 'Kembalikan atau rusak'}</button>
+    <button class="link mt-4 text-sm" type="button" data-more>${state.more ? 'Sembunyikan' : 'Kembalikan atau rusak'}</button>
     ${state.more ? `<div class="mt-3 grid gap-3">
       <button class="btn-ghost" type="button" data-action="return">Kembalikan ke butik, tanpa uang</button>
-      <form data-form="damage" class="rounded-2xl border border-line p-3">
+      <form data-form="damage" class="rounded-[1.2rem] border border-line bg-blush/40 p-3.5">
         <p class="text-sm font-medium">Rusak, ganti ke butik</p>
         <input class="field mt-2" name="amount" inputmode="decimal" placeholder="Nominal ganti" value="${plainAmount(item.costPrice)}" />
         <input class="field mt-2" name="note" placeholder="Catatan" />
@@ -182,20 +199,21 @@ export function mountItems(root) {
     const chosen = state.boutiques.find((row) => row.id === root.querySelector?.('[name=boutiqueId]')?.value)
     const needsCost = chosen?.settlementType === 'FIXED_COST'
     return `<div>
-      <button class="fixed inset-0 z-30 bg-ink/40" type="button" data-cancel-add aria-label="Tutup"></button>
+      <button class="scrim" type="button" data-cancel-add aria-label="Tutup"></button>
       <form class="sheet z-40" data-form="add">
-        <div class="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line"></div>
-        <h2 class="font-serif text-3xl">Barang baru</h2>
-        <p class="mt-1 text-sm text-stone-500">Foto boleh nanti.</p>
+        <div class="grabber"></div>
+        <p class="eyebrow">Masuk rak</p>
+        <h2 class="page-title text-[2.2rem]">Barang <em>baru</em></h2>
+        <p class="mt-1 text-sm text-muted">Foto boleh nanti.</p>
         <div class="mt-4 grid grid-cols-2 gap-2">
           <label class="btn-ghost">Galeri<input class="hidden" data-file type="file" accept="image/jpeg,image/png,image/webp" /></label>
           <label class="btn-ghost">Kamera<input class="hidden" data-file type="file" accept="image/jpeg,image/png,image/webp" capture="environment" /></label>
         </div>
-        ${state.preview ? `<img src="${state.preview}" alt="" class="mt-3 h-48 w-full rounded-2xl object-cover" />` : ''}
+        ${state.preview ? `<img src="${state.preview}" alt="" class="mt-3 h-52 w-full rounded-[1.2rem] object-cover" />` : ''}
         <label class="mt-4 block text-sm">Butik
           <select class="field mt-1" name="boutiqueId" required>
             <option value="">Pilih butik</option>
-            ${state.boutiques.filter((row) => row.active).map((row) => `<option value="${row.id}">${esc(row.name)}</option>`).join('')}
+            ${state.boutiques.map((row) => `<option value="${row.id}">${esc(row.name)}</option>`).join('')}
           </select>
         </label>
         <label class="mt-3 block text-sm">Nama
@@ -217,7 +235,8 @@ export function mountItems(root) {
     if (filter) {
       state.status = filter.dataset.filter
       state.selectedId = ''
-      await load()
+      state.toast = ''
+      await list.reset()
       return
     }
     const cardButton = event.target.closest('[data-item]')
@@ -249,17 +268,6 @@ export function mountItems(root) {
     }
     const action = event.target.closest('[data-action]')
     if (action) run(action.dataset.action)
-  }
-
-  function onInput(event) {
-    if (event.target.id === 'find') {
-      state.query = event.target.value
-      const keep = event.target.selectionStart
-      render()
-      const find = root.querySelector('#find')
-      find.focus()
-      find.setSelectionRange(keep, keep)
-    }
   }
 
   function onChange(event) {
@@ -314,7 +322,7 @@ export function mountItems(root) {
       state.toast = 'Masuk rak.'
       state.status = 'IN_STOCK'
       state.busy = false
-      await load()
+      await list.reset()
     } catch (err) {
       const draft = readAdd()
       state.error = err.message
@@ -359,7 +367,7 @@ export function mountItems(root) {
         state.selectedId = ''
       }
       state.busy = false
-      await load()
+      await list.refresh()
     } catch (err) {
       state.error = err.message
       state.busy = false
@@ -375,7 +383,7 @@ export function mountItems(root) {
       body.append('photo', file)
       await api(`/api/items/${item.id}/photo`, { method: 'PUT', body })
       state.toast = 'Foto tersimpan.'
-      await load()
+      await list.refresh()
     } catch (err) {
       state.error = err.message
       render()
@@ -407,6 +415,7 @@ export function mountItems(root) {
   }
 
   return () => {
+    unbind()
     if (state.preview) URL.revokeObjectURL(state.preview)
     root.replaceChildren()
   }

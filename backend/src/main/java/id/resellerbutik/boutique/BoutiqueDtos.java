@@ -25,6 +25,15 @@ public final class BoutiqueDtos {
             SettlementType settlementType,
             BigDecimal sharePercent,
             String notes,
-            boolean active) {
+            boolean active,
+            Account account) {
+    }
+
+    /** The boutique's login, if one was made. */
+    public record Account(UUID userId, String username, boolean active) {
+    }
+
+    /** Light row for dropdowns: only active boutiques, no paging needed. */
+    public record Option(UUID id, String name, SettlementType settlementType) {
     }
 }

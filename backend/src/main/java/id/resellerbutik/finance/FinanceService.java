@@ -3,6 +3,8 @@ package id.resellerbutik.finance;
 import id.resellerbutik.common.ApiException;
 import id.resellerbutik.common.AuthUser;
 import id.resellerbutik.common.Money;
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
 import id.resellerbutik.common.Text;
 import id.resellerbutik.config.AppProperties;
 import id.resellerbutik.domain.Boutique;
@@ -30,13 +32,16 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -53,6 +58,7 @@ public class FinanceService {
     private final ItemRepository items;
     private final BoutiqueRepository boutiques;
     private final PhotoStorage photos;
+    private final TransactionQuery transactionQuery;
     private final ZoneId zone;
 
     public FinanceService(
@@ -65,6 +71,7 @@ public class FinanceService {
             ItemRepository items,
             BoutiqueRepository boutiques,
             PhotoStorage photos,
+            TransactionQuery transactionQuery,
             AppProperties properties) {
         this.payables = payables;
         this.allocations = allocations;
@@ -75,6 +82,7 @@ public class FinanceService {
         this.items = items;
         this.boutiques = boutiques;
         this.photos = photos;
+        this.transactionQuery = transactionQuery;
         this.zone = ZoneId.of(properties.zone());
     }
 
@@ -225,80 +233,44 @@ public class FinanceService {
     }
 
     @Transactional(readOnly = true)
-    public List<FinanceDtos.Tx> transactions(LocalDate from, LocalDate to) {
+    public PageResponse<FinanceDtos.Tx> transactions(LocalDate from, LocalDate to, PageQuery query) {
         Range range = range(from, to);
-        Map<UUID, Item> itemMap = items.findAll().stream().collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<UUID, Boutique> boutiqueMap = boutiques.findAll().stream()
-                .collect(Collectors.toMap(Boutique::getId, Function.identity()));
-        List<FinanceDtos.Tx> rows = new ArrayList<>();
-        for (Sale sale : sales.findBySoldAtGreaterThanEqualAndSoldAtLessThanOrderBySoldAtDesc(range.start(), range.end())) {
-            Item item = itemMap.get(sale.getItemId());
-            rows.add(new FinanceDtos.Tx(
-                    sale.getSoldAt(),
-                    "SALE",
-                    "Penjualan " + (item == null ? "barang" : item.getName()),
-                    sale.getSoldPrice(),
-                    "IN",
-                    boutiqueName(boutiqueMap, item)));
-        }
-        for (Sale sale : sales.findByVoidedTrueAndVoidedAtGreaterThanEqualAndVoidedAtLessThanOrderByVoidedAtDesc(
-                range.start(), range.end())) {
-            Item item = itemMap.get(sale.getItemId());
-            rows.add(new FinanceDtos.Tx(
-                    sale.getVoidedAt(),
-                    "REFUND",
-                    "Batal jual " + (item == null ? "barang" : item.getName()),
-                    sale.getSoldPrice(),
-                    "OUT",
-                    boutiqueName(boutiqueMap, item)));
-        }
-        for (Expense expense : expenses.findBySpentAtGreaterThanEqualAndSpentAtLessThanOrderBySpentAtDesc(
-                range.start(), range.end())) {
-            rows.add(new FinanceDtos.Tx(
-                    expense.getSpentAt(),
-                    "EXPENSE",
-                    "Pengeluaran " + expense.getCategory(),
-                    expense.getAmount(),
-                    "OUT",
-                    null));
-        }
-        for (Payment payment : payments.findByPaidAtGreaterThanEqualAndPaidAtLessThanOrderByPaidAtDesc(
-                range.start(), range.end())) {
-            Boutique boutique = boutiqueMap.get(payment.getBoutiqueId());
-            rows.add(new FinanceDtos.Tx(
-                    payment.getPaidAt(),
-                    "PAYMENT",
-                    "Bayar " + (boutique == null ? "butik" : boutique.getName()),
-                    payment.getAmount(),
-                    "OUT",
-                    boutique == null ? null : boutique.getName()));
-        }
-        rows.sort(Comparator.comparing(FinanceDtos.Tx::at).reversed());
-        return rows;
+        return transactionQuery.page(range.start(), range.end(), query);
     }
 
+    /** Debt and credit for every boutique, from four grouped queries in total. */
     @Transactional(readOnly = true)
     public List<FinanceDtos.Debt> debts() {
+        Map<UUID, Balance> all = balances(null);
         return boutiques.findAllByOrderByNameAsc().stream()
                 .map(boutique -> {
-                    Balance balance = balance(boutique.getId());
+                    Balance balance = all.getOrDefault(boutique.getId(), Balance.NONE);
                     return new FinanceDtos.Debt(boutique.getId(), boutique.getName(), balance.debt(), balance.credit());
                 })
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public List<FinanceDtos.PayableView> openPayables(UUID boutiqueId) {
-        List<Payable> list = boutiqueId == null
-                ? payables.findByStatusOrderByCreatedAtAsc(PayableStatus.OPEN)
-                : payables.findByBoutiqueIdAndStatusOrderByCreatedAtAsc(boutiqueId, PayableStatus.OPEN);
-        Map<UUID, Item> itemMap = items.findAllById(list.stream().map(Payable::getItemId).toList()).stream()
+    public PageResponse<FinanceDtos.PayableView> openPayables(UUID boutiqueId, PageQuery query) {
+        Page<Payable> page = payables.pageByStatus(
+                boutiqueId,
+                PayableStatus.OPEN,
+                query.pageable(Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("id"))));
+        return PageResponse.of(page, this::toPayableViews);
+    }
+
+    private List<FinanceDtos.PayableView> toPayableViews(List<Payable> list) {
+        if (list.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Item> itemMap = items.findAllById(list.stream().map(Payable::getItemId).distinct().toList()).stream()
                 .collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<UUID, Boutique> boutiqueMap = boutiques.findAllById(list.stream().map(Payable::getBoutiqueId).toList())
+        Map<UUID, Boutique> boutiqueMap = boutiques.findAllById(
+                        list.stream().map(Payable::getBoutiqueId).distinct().toList())
                 .stream()
                 .collect(Collectors.toMap(Boutique::getId, Function.identity()));
+        Map<UUID, BigDecimal> allocated = sums(allocations.sumByPayableIds(list.stream().map(Payable::getId).toList()));
         return list.stream().map(payable -> {
-            BigDecimal allocated = Money.nz(allocations.sumByPayableId(payable.getId()));
             Item item = itemMap.get(payable.getItemId());
             Boutique boutique = boutiqueMap.get(payable.getBoutiqueId());
             return new FinanceDtos.PayableView(
@@ -309,7 +281,7 @@ public class FinanceService {
                     item == null ? "Barang" : item.getName(),
                     payable.getSource().name(),
                     payable.getAmount(),
-                    payable.getAmount().subtract(allocated),
+                    payable.getAmount().subtract(allocated.getOrDefault(payable.getId(), Money.ZERO)),
                     payable.getStatus().name(),
                     payable.getCreatedAt());
         }).toList();
@@ -332,19 +304,22 @@ public class FinanceService {
     }
 
     @Transactional(readOnly = true)
-    public List<FinanceDtos.PaymentView> portalPayments(AuthUser user) {
+    public PageResponse<FinanceDtos.PaymentView> portalPayments(AuthUser user, PageQuery query) {
         requireBoutique(user);
         Boutique boutique = boutiques.findById(user.boutiqueId())
                 .orElseThrow(() -> ApiException.notFound("Butik tidak ditemukan."));
-        return payments.findByBoutiqueIdOrderByPaidAtDesc(user.boutiqueId()).stream()
+        Page<Payment> page = payments.findByBoutiqueId(
+                user.boutiqueId(),
+                query.pageable(Sort.by(Sort.Order.desc("paidAt"), Sort.Order.desc("id"))));
+        return PageResponse.of(page, rows -> rows.stream()
                 .map(payment -> toPayment(payment, boutique.getName()))
-                .toList();
+                .toList());
     }
 
     @Transactional(readOnly = true)
-    public List<FinanceDtos.PayableView> portalPayables(AuthUser user) {
+    public PageResponse<FinanceDtos.PayableView> portalPayables(AuthUser user, PageQuery query) {
         requireBoutique(user);
-        return openPayables(user.boutiqueId());
+        return openPayables(user.boutiqueId(), query);
     }
 
     private void consumeCredit(Payable payable) {
@@ -398,28 +373,47 @@ public class FinanceService {
     }
 
     private Balance balance(UUID boutiqueId) {
-        BigDecimal remaining = Money.ZERO;
-        for (Payable payable : payables.findOpen(boutiqueId, PayableStatus.OPEN)) {
-            BigDecimal allocated = Money.nz(allocations.sumByPayableId(payable.getId()));
-            remaining = remaining.add(payable.getAmount().subtract(allocated));
+        return balances(boutiqueId).getOrDefault(boutiqueId, Balance.NONE);
+    }
+
+    /**
+     * Debt/credit per boutique (all boutiques when {@code boutiqueId} is null).
+     * remaining = open payables - what was allocated to them;
+     * credit    = payments - everything allocated from them;
+     * debt      = max(remaining - credit, 0), extra credit = max(credit - remaining, 0).
+     */
+    private Map<UUID, Balance> balances(UUID boutiqueId) {
+        Map<UUID, BigDecimal> openAmount = sums(payables.sumByBoutique(boutiqueId, PayableStatus.OPEN));
+        Map<UUID, BigDecimal> openAllocated = sums(allocations.sumToPayablesByBoutique(boutiqueId, PayableStatus.OPEN));
+        Map<UUID, BigDecimal> paid = sums(payments.sumByBoutique(boutiqueId));
+        Map<UUID, BigDecimal> paidAllocated = sums(allocations.sumFromPaymentsByBoutique(boutiqueId));
+        Set<UUID> ids = new HashSet<>();
+        ids.addAll(openAmount.keySet());
+        ids.addAll(paid.keySet());
+        Map<UUID, Balance> result = new HashMap<>();
+        for (UUID id : ids) {
+            BigDecimal remaining = openAmount.getOrDefault(id, Money.ZERO)
+                    .subtract(openAllocated.getOrDefault(id, Money.ZERO));
+            BigDecimal credit = paid.getOrDefault(id, Money.ZERO)
+                    .subtract(paidAllocated.getOrDefault(id, Money.ZERO));
+            BigDecimal net = remaining.subtract(credit);
+            result.put(id, new Balance(
+                    net.signum() > 0 ? net : Money.ZERO,
+                    net.signum() < 0 ? net.negate() : Money.ZERO));
         }
-        BigDecimal credit = Money.ZERO;
-        for (Payment payment : payments.findForAllocation(boutiqueId)) {
-            BigDecimal used = Money.nz(allocations.sumByPaymentId(payment.getId()));
-            credit = credit.add(payment.getAmount().subtract(used));
-        }
-        BigDecimal net = remaining.subtract(credit);
-        BigDecimal debt = net.signum() > 0 ? net : Money.ZERO;
-        BigDecimal extra = net.signum() < 0 ? net.negate() : Money.ZERO;
-        return new Balance(debt, extra);
+        return result;
     }
 
     private BigDecimal totalDebt() {
-        BigDecimal total = Money.ZERO;
-        for (Boutique boutique : boutiques.findAll()) {
-            total = total.add(balance(boutique.getId()).debt());
+        return balances(null).values().stream().map(Balance::debt).reduce(Money.ZERO, BigDecimal::add);
+    }
+
+    private static Map<UUID, BigDecimal> sums(List<Object[]> rows) {
+        Map<UUID, BigDecimal> map = new HashMap<>();
+        for (Object[] row : rows) {
+            map.put((UUID) row[0], Money.nz((BigDecimal) row[1]));
         }
-        return total;
+        return map;
     }
 
     private Instant onDate(LocalDate date) {
@@ -441,14 +435,6 @@ public class FinanceService {
                 endDate.plusDays(1).atStartOfDay(zone).toInstant());
     }
 
-    private String boutiqueName(Map<UUID, Boutique> boutiquesById, Item item) {
-        if (item == null) {
-            return null;
-        }
-        Boutique boutique = boutiquesById.get(item.getBoutiqueId());
-        return boutique == null ? null : boutique.getName();
-    }
-
     private void requireBoutique(AuthUser user) {
         if (user.role() != Role.BOUTIQUE || user.boutiqueId() == null) {
             throw ApiException.forbidden();
@@ -466,6 +452,7 @@ public class FinanceService {
     }
 
     private record Balance(BigDecimal debt, BigDecimal credit) {
+        static final Balance NONE = new Balance(Money.ZERO, Money.ZERO);
     }
 
     private record Range(LocalDate from, LocalDate to, Instant start, Instant end) {

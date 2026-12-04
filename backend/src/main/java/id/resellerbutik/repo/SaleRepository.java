@@ -17,10 +17,6 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
 
     List<Sale> findByItemIdInAndVoidedFalse(Collection<UUID> itemIds);
 
-    List<Sale> findBySoldAtGreaterThanEqualAndSoldAtLessThanOrderBySoldAtDesc(Instant start, Instant end);
-
-    List<Sale> findByVoidedTrueAndVoidedAtGreaterThanEqualAndVoidedAtLessThanOrderByVoidedAtDesc(Instant start, Instant end);
-
     @Query("select coalesce(sum(s.soldPrice), 0) from Sale s where s.soldAt >= :start and s.soldAt < :end")
     BigDecimal sumSold(@Param("start") Instant start, @Param("end") Instant end);
 

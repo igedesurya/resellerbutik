@@ -1,8 +1,9 @@
 package id.resellerbutik.catalog;
 
 import id.resellerbutik.common.AuthUser;
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
 import id.resellerbutik.domain.ItemStatus;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,10 +29,12 @@ public class ItemController {
     }
 
     @GetMapping
-    public List<ItemDtos.ItemResponse> list(
+    public PageResponse<ItemDtos.ItemResponse> list(
             @RequestParam(required = false) ItemStatus status,
+            @RequestParam(required = false) UUID boutiqueId,
+            PageQuery query,
             @AuthenticationPrincipal AuthUser user) {
-        return items.list(status, user);
+        return items.list(status, boutiqueId, query, user);
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

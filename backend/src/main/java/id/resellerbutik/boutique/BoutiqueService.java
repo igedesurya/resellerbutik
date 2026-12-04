@@ -1,16 +1,23 @@
 package id.resellerbutik.boutique;
 
 import id.resellerbutik.common.ApiException;
+import id.resellerbutik.common.PageQuery;
+import id.resellerbutik.common.PageResponse;
+import id.resellerbutik.common.Specs;
 import id.resellerbutik.common.Text;
 import id.resellerbutik.domain.Boutique;
 import id.resellerbutik.domain.SettlementType;
+import id.resellerbutik.domain.UserAccount;
 import id.resellerbutik.repo.BoutiqueRepository;
 import id.resellerbutik.user.UserDtos;
 import id.resellerbutik.user.UserService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,9 +32,35 @@ public class BoutiqueService {
         this.users = users;
     }
 
+    private static final Sort BY_NAME = Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"));
+
     @Transactional(readOnly = true)
-    public List<BoutiqueDtos.BoutiqueView> list() {
-        return boutiques.findAllByOrderByNameAsc().stream().map(BoutiqueService::toView).toList();
+    public PageResponse<BoutiqueDtos.BoutiqueView> list(Boolean active, PageQuery query) {
+        Specification<Boutique> where = Specification.allOf(
+                Specs.equal("active", active),
+                Specs.contains(query.q(), "name", "phone"));
+        return PageResponse.of(boutiques.findAll(where, query.pageable(BY_NAME)), this::withAccounts);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BoutiqueDtos.Option> options() {
+        return boutiques.findByActiveTrueOrderByNameAsc().stream()
+                .map(b -> new BoutiqueDtos.Option(b.getId(), b.getName(), b.getSettlementType()))
+                .toList();
+    }
+
+    /** Attaches each boutique's login with one query for the whole page. */
+    private List<BoutiqueDtos.BoutiqueView> withAccounts(List<Boutique> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, UserAccount> accounts = users.accountsFor(rows.stream().map(Boutique::getId).toList());
+        return rows.stream().map(boutique -> {
+            UserAccount account = accounts.get(boutique.getId());
+            return toView(boutique, account == null
+                    ? null
+                    : new BoutiqueDtos.Account(account.getId(), account.getUsername(), account.isActive()));
+        }).toList();
     }
 
     @Transactional
@@ -91,6 +124,10 @@ public class BoutiqueService {
     }
 
     public static BoutiqueDtos.BoutiqueView toView(Boutique boutique) {
+        return toView(boutique, null);
+    }
+
+    private static BoutiqueDtos.BoutiqueView toView(Boutique boutique, BoutiqueDtos.Account account) {
         return new BoutiqueDtos.BoutiqueView(
                 boutique.getId(),
                 boutique.getName(),
@@ -98,6 +135,7 @@ public class BoutiqueService {
                 boutique.getSettlementType(),
                 boutique.getSharePercent(),
                 boutique.getNotes(),
-                boutique.isActive());
+                boutique.isActive(),
+                account);
     }
 }
