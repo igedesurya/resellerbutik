@@ -98,6 +98,7 @@ public class FinanceService {
         if (value.signum() <= 0) {
             return null;
         }
+        boutiques.lockById(boutiqueId).orElseThrow(() -> ApiException.notFound("Butik tidak ditemukan."));
         Payable payable = new Payable();
         payable.setId(UUID.randomUUID());
         payable.setBoutiqueId(boutiqueId);
@@ -129,7 +130,7 @@ public class FinanceService {
         if (request.boutiqueId() == null) {
             throw ApiException.bad("Butik wajib dipilih.");
         }
-        Boutique boutique = boutiques.findById(request.boutiqueId())
+        Boutique boutique = boutiques.lockById(request.boutiqueId())
                 .orElseThrow(() -> ApiException.notFound("Butik tidak ditemukan."));
         BigDecimal amount = Money.requirePositive(request.amount(), "Nominal bayar wajib diisi.");
         String note = Text.blankToNull(request.note());
@@ -417,7 +418,11 @@ public class FinanceService {
     }
 
     private Instant onDate(LocalDate date) {
-        LocalDate day = date == null ? LocalDate.now(zone) : date;
+        LocalDate today = LocalDate.now(zone);
+        LocalDate day = date == null ? today : date;
+        if (day.isAfter(today)) {
+            throw ApiException.bad("Tanggal tidak boleh setelah hari ini.");
+        }
         return day.atStartOfDay(zone).toInstant();
     }
 

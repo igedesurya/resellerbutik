@@ -16,6 +16,22 @@ async function readError(response) {
   }
 }
 
+const OFFLINE = 'Tidak bisa terhubung ke server. Periksa internet lalu coba lagi.'
+
+async function send(path, options) {
+  try {
+    return await fetch(path, options)
+  } catch {
+    throw new Error(OFFLINE)
+  }
+}
+
+function expire() {
+  accessToken = null
+  session.user = null
+  window.dispatchEvent(new Event('session-expired'))
+}
+
 export async function api(path, options = {}) {
   const run = async () => {
     const headers = new Headers(options.headers || {})
@@ -23,19 +39,17 @@ export async function api(path, options = {}) {
     if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
     }
-    return fetch(path, { ...options, headers, credentials: 'include' })
+    return send(path, { ...options, headers, credentials: 'include' })
   }
 
   let response = await run()
   if (response.status === 401 && !path.startsWith('/api/auth/')) {
-    const refreshed = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+    const refreshed = await send('/api/auth/refresh', { method: 'POST', credentials: 'include' })
     if (refreshed.ok) {
       setSession(await refreshed.json())
       response = await run()
-    } else {
-      accessToken = null
-      session.user = null
     }
+    if (response.status === 401) expire()
   }
   if (!response.ok) throw await readError(response)
   if (response.status === 204) return null
@@ -46,13 +60,13 @@ export async function api(path, options = {}) {
 export async function apiBlob(path) {
   const headers = new Headers()
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
-  const response = await fetch(path, { headers, credentials: 'include' })
+  const response = await send(path, { headers, credentials: 'include' })
   if (!response.ok) throw await readError(response)
   return response.blob()
 }
 
 export async function login(username, password) {
-  const response = await fetch('/api/auth/login', {
+  const response = await send('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
@@ -65,14 +79,18 @@ export async function login(username, password) {
 
 export async function restore() {
   if (session.ready) return session.user
-  const response = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
-  if (response.ok) setSession(await response.json())
+  try {
+    const response = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+    if (response.ok) setSession(await response.json())
+  } catch {
+    // Offline at start-up: show the login page; signing in will say the server cannot be reached.
+  }
   session.ready = true
   return session.user
 }
 
 export async function logout() {
-  await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
+  await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {})
   accessToken = null
   session.user = null
   session.ready = true

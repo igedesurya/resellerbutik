@@ -1,6 +1,7 @@
 import { api, session } from '../api'
 import { bindList, createList, emptyState, pager, searchBox } from '../list'
-import { esc, plainAmount, rupiah, statusLabel } from '../format'
+import { amountValue, esc, plainAmount, rupiah, statusLabel } from '../format'
+import { guard } from '../form'
 import { paintPhotos } from '../photos'
 
 const FILTERS = [
@@ -169,7 +170,7 @@ export function mountItems(root) {
   function sellBox(item) {
     return `<form class="mt-4" data-form="sell">
       <label class="text-sm">Harga laku
-        <input class="field mt-1 text-lg" name="soldPrice" inputmode="decimal" value="${plainAmount(item.listPrice)}" required />
+        <input class="field mt-1 text-lg" name="soldPrice" inputmode="numeric" data-money value="${plainAmount(item.listPrice)}" required />
       </label>
       <button class="btn-sell sticky bottom-0 mt-3" type="submit" ${state.busy ? 'disabled' : ''}>Catat laku</button>
     </form>
@@ -178,7 +179,7 @@ export function mountItems(root) {
       <button class="btn-ghost" type="button" data-action="return">Kembalikan ke butik, tanpa uang</button>
       <form data-form="damage" class="rounded-[1.2rem] border border-line bg-blush/40 p-3.5">
         <p class="text-sm font-medium">Rusak, ganti ke butik</p>
-        <input class="field mt-2" name="amount" inputmode="decimal" placeholder="Nominal ganti" value="${plainAmount(item.costPrice)}" />
+        <input class="field mt-2" name="amount" inputmode="numeric" data-money placeholder="Nominal ganti" value="${plainAmount(item.costPrice)}" />
         <input class="field mt-2" name="note" placeholder="Catatan" />
         <label class="btn-ghost mt-2 w-full">Foto kerusakan
           <input class="hidden" name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
@@ -220,10 +221,10 @@ export function mountItems(root) {
           <input class="field mt-1" name="name" placeholder="Opsional" />
         </label>
         <label class="mt-3 block text-sm">Harga jual
-          <input class="field mt-1" name="listPrice" inputmode="decimal" required />
+          <input class="field mt-1" name="listPrice" inputmode="numeric" data-money required />
         </label>
         <label class="mt-3 block text-sm ${needsCost ? '' : 'hidden'}" data-cost>Harga ke butik
-          <input class="field mt-1" name="costPrice" inputmode="decimal" ${needsCost ? 'required' : ''} />
+          <input class="field mt-1" name="costPrice" inputmode="numeric" data-money ${needsCost ? 'required' : ''} />
         </label>
         <button class="btn mt-4 w-full" type="submit" ${state.busy ? 'disabled' : ''}>Simpan ke rak</button>
       </form>
@@ -297,15 +298,11 @@ export function mountItems(root) {
     const form = event.target.closest('form')
     if (!form) return
     event.preventDefault()
-    if (form.dataset.form === 'sell') {
-      await run('sell', new FormData(form).get('soldPrice'))
-      return
-    }
-    if (form.dataset.form === 'damage') {
-      await run('damage', form)
-      return
-    }
-    if (form.dataset.form === 'add') await createItem(form)
+    await guard(form, async () => {
+      if (form.dataset.form === 'sell') await run('sell', amountValue(new FormData(form).get('soldPrice')))
+      if (form.dataset.form === 'damage') await run('damage', form)
+      if (form.dataset.form === 'add') await createItem(form)
+    })
   }
 
   async function createItem(form) {
@@ -314,7 +311,10 @@ export function mountItems(root) {
     try {
       const body = new FormData(form)
       if (!body.get('name')) body.delete('name')
-      if (!body.get('costPrice')) body.delete('costPrice')
+      body.set('listPrice', amountValue(body.get('listPrice')))
+      const cost = amountValue(body.get('costPrice'))
+      if (cost) body.set('costPrice', cost)
+      else body.delete('costPrice')
       if (state.file) body.set('photo', state.file)
       else body.delete('photo')
       await api('/api/items', { method: 'POST', body })
@@ -334,7 +334,7 @@ export function mountItems(root) {
 
   async function run(action, extra) {
     const item = selected()
-    if (!item) return
+    if (!item || state.busy) return
     state.busy = true
     state.error = ''
     try {
@@ -359,7 +359,7 @@ export function mountItems(root) {
       } else if (action === 'damage') {
         const data = new FormData(extra)
         const body = new FormData()
-        if (data.get('amount')) body.append('amount', data.get('amount'))
+        if (amountValue(data.get('amount'))) body.append('amount', amountValue(data.get('amount')))
         if (data.get('note')) body.append('note', data.get('note'))
         if (data.get('photo') instanceof File && data.get('photo').size) body.append('photo', data.get('photo'))
         await api(`/api/items/${item.id}/damage`, { method: 'POST', body })

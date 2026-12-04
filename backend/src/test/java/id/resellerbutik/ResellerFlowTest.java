@@ -14,7 +14,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Base64;
 import java.util.Map;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +35,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 @SpringBootTest
 @AutoConfigureMockMvc
+// The money test asserts shop-wide totals, so it runs before other tests add sales and payments.
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ResellerFlowTest {
 
     private static final byte[] PNG = Base64.getDecoder().decode(
@@ -54,6 +59,7 @@ class ResellerFlowTest {
     private ObjectMapper objectMapper;
 
     @Test
+    @Order(1)
     void moneyRulesCancelCreditAndBoutiqueIsolation() throws Exception {
         MvcResult firstLogin = loginResult("owner", "owner123");
         String refresh = refreshValue(firstLogin);
@@ -278,6 +284,75 @@ class ResellerFlowTest {
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         assertThat(body.get("photoId").isNull()).isTrue();
         assertThat(body.get("name").asText()).isEqualTo("Tanpa foto");
+    }
+
+    @Test
+    void ambiguousAmountsAndFutureDatesAreRejected() throws Exception {
+        String token = token(loginResult("owner", "owner123"));
+        String boutiqueId = createBoutique(token, Map.of("name", "Butik Validasi", "settlementType", "FIXED_COST"));
+        // "150.000" is how 150 thousand is written in Indonesia; it must not be stored as Rp150.
+        mockMvc.perform(multipart("/api/items")
+                        .param("boutiqueId", boutiqueId)
+                        .param("listPrice", "150.000")
+                        .param("costPrice", "90000")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+        String itemId = createItem(token, boutiqueId, "150000", "90000", "Validasi");
+        mockMvc.perform(post("/api/items/" + itemId + "/sell")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"soldPrice\": 150.000}"))
+                .andExpect(status().isBadRequest());
+        String tomorrow = LocalDate.now(ZONE).plusDays(1).toString();
+        mockMvc.perform(post("/api/finance/payments")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "boutiqueId", boutiqueId, "amount", 1000, "paidOn", tomorrow))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart("/api/finance/expenses")
+                        .param("amount", "1000")
+                        .param("spentOn", tomorrow)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void simultaneousPaymentsNeverAllocateTheSameDebtTwice() throws Exception {
+        String token = token(loginResult("owner", "owner123"));
+        String boutiqueId = createBoutique(token, Map.of("name", "Butik Bersamaan", "settlementType", "FIXED_COST"));
+        String itemId = createItem(token, boutiqueId, "150000", "100000", "Bersamaan");
+        mockMvc.perform(post("/api/items/" + itemId + "/sell")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"soldPrice\": 150000}"))
+                .andExpect(status().isOk());
+        String body = objectMapper.writeValueAsString(Map.of("boutiqueId", boutiqueId, "amount", 100000));
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var calls = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for (int i = 0; i < 2; i++) {
+                calls.add(pool.submit(() -> {
+                    start.await();
+                    return mockMvc.perform(post("/api/finance/payments")
+                                    .header("Authorization", "Bearer " + token)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(body))
+                            .andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            for (var call : calls) {
+                assertThat(call.get()).isEqualTo(200);
+            }
+        } finally {
+            pool.shutdown();
+        }
+        JsonNode debt = findBy(json(get("/api/finance/debts").header("Authorization", "Bearer " + token)),
+                "boutiqueId", boutiqueId);
+        assertMoney(debt, "debt", "0.00");
+        assertMoney(debt, "credit", "100000.00");
     }
 
     private MvcResult loginResult(String username, String password) throws Exception {

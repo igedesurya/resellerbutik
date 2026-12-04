@@ -1,5 +1,6 @@
 import './style.css'
 import { logout, restore, session } from './api'
+import { regroupAmount } from './format'
 import { mountBoutiques } from './pages/boutiques'
 import { mountHome } from './pages/home'
 import { mountItems } from './pages/items'
@@ -77,4 +78,10 @@ async function show(path) {
 }
 
 window.addEventListener('popstate', () => show(location.pathname))
+window.addEventListener('session-expired', () => {
+  if (location.pathname !== '/login') go('/login')
+})
+document.addEventListener('input', (event) => {
+  if (event.target.matches?.('[data-money]')) regroupAmount(event.target)
+})
 show(location.pathname || '/')

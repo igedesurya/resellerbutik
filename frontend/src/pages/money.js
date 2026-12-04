@@ -1,6 +1,7 @@
 import { api, withQuery } from '../api'
 import { bindList, createList, emptyState, pager, searchBox } from '../list'
-import { esc, localDate, monthStart, rupiah, waktu } from '../format'
+import { amountValue, esc, localDate, monthStart, rupiah, waktu } from '../format'
+import { guard } from '../form'
 
 export function mountMoney(root) {
   const state = {
@@ -29,7 +30,10 @@ export function mountMoney(root) {
     </section>
   `
   const unbind = bindList(root, feed)
-  root.addEventListener('submit', onSubmit)
+  root.addEventListener('submit', (event) => {
+    event.preventDefault()
+    guard(event.target, () => onSubmit(event))
+  })
   load()
 
   async function load() {
@@ -90,9 +94,9 @@ export function mountMoney(root) {
         <form class="card" data-form="expense">
           <h2 class="section-title">Pengeluaran</h2>
           <div class="mt-3 grid gap-2 sm:grid-cols-2">
-            <input class="field" name="amount" inputmode="decimal" placeholder="Nominal" required />
+            <input class="field" name="amount" inputmode="numeric" data-money placeholder="Nominal" required />
             <input class="field" name="category" placeholder="Ongkir, plastik, iklan" value="Ongkir" required />
-            <input class="field" name="spentOn" type="date" value="${localDate()}" required />
+            <input class="field" name="spentOn" type="date" value="${localDate()}" max="${localDate()}" required />
             <input class="field" name="note" placeholder="Catatan" />
           </div>
           <label class="btn-ghost mt-3">Foto nota
@@ -107,8 +111,8 @@ export function mountMoney(root) {
             ${state.debts.map((debt) => `<option value="${debt.boutiqueId}">${esc(debt.name)} · hutang ${rupiah(debt.debt)}</option>`).join('')}
           </select>
           <div class="mt-2 grid gap-2 sm:grid-cols-2">
-            <input class="field" name="amount" inputmode="decimal" placeholder="Nominal" required />
-            <input class="field" name="paidOn" type="date" value="${localDate()}" required />
+            <input class="field" name="amount" inputmode="numeric" data-money placeholder="Nominal" required />
+            <input class="field" name="paidOn" type="date" value="${localDate()}" max="${localDate()}" required />
           </div>
           <input class="field mt-2" name="note" placeholder="Catatan" />
           <button class="btn mt-4" type="submit">Bayar</button>
@@ -139,7 +143,8 @@ export function mountMoney(root) {
       }
       if (form.dataset.form === 'expense') {
         const body = new FormData()
-        ;['amount', 'category', 'spentOn'].forEach((key) => body.append(key, data.get(key)))
+        body.append('amount', amountValue(data.get('amount')))
+        ;['category', 'spentOn'].forEach((key) => body.append(key, data.get(key)))
         if (data.get('note')) body.append('note', data.get('note'))
         const photo = data.get('photo')
         if (photo instanceof File && photo.size) body.append('photo', photo)
@@ -151,7 +156,7 @@ export function mountMoney(root) {
           method: 'POST',
           body: JSON.stringify({
             boutiqueId: data.get('boutiqueId'),
-            amount: data.get('amount'),
+            amount: amountValue(data.get('amount')),
             note: data.get('note'),
             paidOn: data.get('paidOn'),
           }),

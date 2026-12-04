@@ -1,5 +1,6 @@
 import { api } from '../api'
 import { esc } from '../format'
+import { guard } from '../form'
 import { bindList, createList, emptyState, pager, searchBox } from '../list'
 
 export function mountBoutiques(root) {
@@ -21,7 +22,10 @@ export function mountBoutiques(root) {
     </section>
   `
   const unbind = bindList(root, list)
-  root.addEventListener('submit', onSubmit)
+  root.addEventListener('submit', (event) => {
+    event.preventDefault()
+    guard(event.target, () => onSubmit(event))
+  })
   root.addEventListener('click', onClick)
   root.addEventListener('change', (event) => {
     if (event.target.name === 'settlementType') {

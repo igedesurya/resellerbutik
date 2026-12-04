@@ -147,7 +147,11 @@ public class ItemService {
         sale.setItemId(item.getId());
         sale.setSoldPrice(price);
         sale.setBoutiqueShareAmount(share);
-        sale.setSoldAt(soldAt == null ? Instant.now() : soldAt);
+        Instant now = Instant.now();
+        if (soldAt != null && soldAt.isAfter(now.plusSeconds(300))) {
+            throw ApiException.bad("Waktu laku tidak boleh di masa depan.");
+        }
+        sale.setSoldAt(soldAt == null ? now : soldAt);
         sale.setVoided(false);
         sale.setCreatedBy(user.id());
         sales.saveAndFlush(sale);

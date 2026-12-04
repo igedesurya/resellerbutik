@@ -19,6 +19,10 @@ public final class Money {
         if (value == null) {
             throw ApiException.bad(message);
         }
+        if (value.scale() > 2) {
+            // "150.000" typed the Indonesian way would otherwise be read as Rp150.
+            throw ApiException.bad("Nominal tidak valid. Tulis tanpa titik, contoh 150000.");
+        }
         BigDecimal scaled = scale(value);
         if (scaled.signum() <= 0) {
             throw ApiException.bad(message);
