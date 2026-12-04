@@ -22,7 +22,7 @@ const STEPS = [
   ['Bayar butik', 'Lihat sisa hutang tiap butik, bayar, dan semuanya rapi.'],
 ]
 
-const MARQUEE = ['Stok titipan', 'Laku sekali ketuk', 'Hak butik otomatis', 'Laporan kas', 'Bayar butik tepat']
+const MARQUEE = ['Koleksi baru tiap minggu', 'Stok terbatas, cepat habis', 'Tanya stok lewat WhatsApp', 'Gaya simpel, harga bersahabat', 'Cek katalog hari ini']
 
 function photoPanel(src, alt, tag, className = '') {
   return `<figure class="landing-photo ${className}">
