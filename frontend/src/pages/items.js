@@ -163,28 +163,46 @@ export function mountItems(root) {
   }
 
   function panel(item) {
-    return `<article class="card lg:p-5">
+    const badgeTone = item.status === 'IN_STOCK'
+      ? 'bg-moss/10 text-moss'
+      : item.status === 'SOLD'
+        ? 'bg-petal text-rose-deep'
+        : 'bg-stone-100 text-stone-600'
+    return `<article class="rounded-[1.6rem] border border-line bg-card p-5 shadow-[0_20px_50px_rgba(59,43,50,0.08)]">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <p class="eyebrow">${statusLabel[item.status]}${item.receivedAt ? ` · <span class="normal-case tracking-normal">masuk ${esc(waktu(item.receivedAt))}</span>` : ''}</p>
-          <h2 class="mt-1 font-serif text-3xl leading-none">${esc(item.name)}</h2>
-          <p class="mt-1 text-sm text-muted">${esc(item.boutiqueName)}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-[0.12em] uppercase ${badgeTone}">${statusLabel[item.status]}</span>
+            ${item.receivedAt ? `<span class="text-[11px] text-ink/45">${esc(waktu(item.receivedAt))}</span>` : ''}
+          </div>
+          <h2 class="mt-2 font-serif text-[2rem] leading-[1.08] text-ink">${esc(item.name)}</h2>
+          <p class="mt-1 text-xs tracking-[0.14em] text-ink/55 uppercase">${esc(item.boutiqueName)}</p>
         </div>
-        <button class="btn-ghost size-10 min-h-10 shrink-0 p-0 lg:hidden" type="button" data-close aria-label="Tutup">✕</button>
+        <button class="shrink-0 rounded-full border border-line px-3 py-1 text-[11px] tracking-[0.12em] text-ink/70 uppercase transition hover:border-ink hover:text-ink lg:hidden" type="button" data-close>Tutup</button>
       </div>
-      <div class="swatch mt-4">
-        ${item.photoId ? `<img data-photo="${item.photoId}" alt="" class="h-full w-full object-cover opacity-0" />` : `<span class="grid h-full place-items-center font-serif text-6xl italic text-rose/35">${esc(item.name.slice(0, 1))}</span>`}
+      <div class="mt-4 flex items-center justify-center overflow-hidden rounded-[1.25rem] border border-line bg-gradient-to-b from-[#faf2eb] to-[#f1e4d8] p-2">
+        ${item.photoId
+          ? `<img data-photo="${item.photoId}" alt="${esc(item.name)}" class="max-h-[24rem] w-full rounded-xl object-contain opacity-0 transition-opacity duration-300" />`
+          : `<div class="grid h-52 w-full place-items-center font-serif text-6xl text-ink/25">${esc(item.name.slice(0, 1))}</div>`}
       </div>
-      <dl class="mt-4 divide-y divide-line text-sm">
-        <div class="flex justify-between py-2"><dt class="text-muted">Harga di rak</dt><dd class="tabular-nums">${rupiah(item.listPrice)}</dd></div>
-        ${item.costPrice ? `<div class="flex justify-between py-2"><dt class="text-muted">Ke butik</dt><dd class="tabular-nums">${rupiah(item.costPrice)}</dd></div>` : ''}
-        ${item.soldPrice ? `<div class="flex justify-between py-2"><dt class="text-muted">Laku</dt><dd class="tabular-nums font-medium text-rose-deep">${rupiah(item.soldPrice)}</dd></div>
-        <div class="flex justify-between py-2"><dt class="text-muted">Hak butik</dt><dd class="tabular-nums">${rupiah(item.boutiqueShare)}</dd></div>` : ''}
-      </dl>
-      ${item.note ? `<p class="mt-3 rounded-[1rem] bg-blush/50 px-3.5 py-2.5 text-sm leading-relaxed text-ink/80">${esc(item.note)}</p>` : ''}
-      ${staff && item.status === 'IN_STOCK' ? sellBox(item) : ''}
+      <div class="mt-4 grid grid-cols-2 gap-3 rounded-2xl border border-line bg-paper/80 p-3.5">
+        <div>
+          <p class="text-[11px] tracking-[0.12em] text-ink/50 uppercase">Harga di rak</p>
+          <p class="mt-0.5 text-base font-medium text-ink tabular-nums">${rupiah(item.listPrice)}</p>
+        </div>
+        ${item.costPrice ? `<div>
+          <p class="text-[11px] tracking-[0.12em] text-ink/50 uppercase">Ke butik</p>
+          <p class="mt-0.5 text-base text-ink/80 tabular-nums">${rupiah(item.costPrice)}</p>
+        </div>` : ''}
+        ${item.soldPrice ? `<div class="col-span-2 flex items-center justify-between border-t border-line pt-2.5 text-sm">
+          <span class="text-ink/60">Laku <strong class="font-medium text-ink">${rupiah(item.soldPrice)}</strong></span>
+          <span class="text-ink/60">Hak butik <strong class="font-medium text-ink">${rupiah(item.boutiqueShare)}</strong></span>
+        </div>` : ''}
+      </div>
+      ${item.note ? `<p class="mt-3 rounded-xl border border-line/80 bg-paper/50 px-3.5 py-2.5 text-sm leading-relaxed text-ink/75">${esc(item.note)}</p>` : ''}
+      ${staff && item.status === 'IN_STOCK' ? `<div class="mt-4 border-t border-line pt-4">${sellBox(item)}</div>` : ''}
       ${staff && item.status === 'SOLD' ? `
-        <div class="mt-4 grid gap-2">
+        <div class="mt-4 grid gap-2 border-t border-line pt-4">
           ${state.confirmAction === 'cancel-stock' || state.confirmAction === 'cancel-return'
             ? confirmBox(state.confirmAction)
             : `<button class="btn-ghost" type="button" data-action="cancel-stock">Batal jual, kembali ke rak</button>
@@ -205,7 +223,7 @@ export function mountItems(root) {
   }
 
   function sellBox(item) {
-    return `<form class="mt-4" data-form="sell">
+    return `<form data-form="sell">
       <label class="text-sm">Harga laku
         <input class="field mt-1 text-lg" name="soldPrice" inputmode="numeric" data-money value="${plainAmount(item.listPrice)}" required />
       </label>
