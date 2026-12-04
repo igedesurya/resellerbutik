@@ -4,7 +4,15 @@ import { guard } from '../form'
 import { bindList, createList, emptyState, pager, searchBox } from '../list'
 
 export function mountBoutiques(root) {
-  const state = { error: '', toast: '', type: 'FIXED_COST', accountFor: '' }
+  const state = {
+    error: '',
+    toast: '',
+    type: 'FIXED_COST',
+    accountFor: '',
+    editingId: '',
+    editType: 'FIXED_COST',
+    resettingUserId: '',
+  }
   const list = createList({ path: '/api/boutiques', size: 12, onChange: renderList })
 
   root.innerHTML = `
@@ -28,9 +36,19 @@ export function mountBoutiques(root) {
   })
   root.addEventListener('click', onClick)
   root.addEventListener('change', (event) => {
-    if (event.target.name === 'settlementType') {
+    if (event.target.name !== 'settlementType') return
+    if (event.target.closest('[data-form="create"]')) {
       state.type = event.target.value
       renderForm()
+    } else if (event.target.closest('[data-form="edit"]')) {
+      const form = event.target.closest('form')
+      const draft = Object.fromEntries(new FormData(form))
+      state.editType = event.target.value
+      renderList()
+      const fresh = root.querySelector('[data-form="edit"]')
+      Object.entries(draft).forEach(([key, value]) => {
+        if (fresh?.elements[key] && key !== 'settlementType') fresh.elements[key].value = value
+      })
     }
   })
   renderForm()
@@ -81,17 +99,31 @@ export function mountBoutiques(root) {
 
   function row(boutique) {
     const account = boutique.account
+    const editing = state.editingId === boutique.id
+    const resetting = account && state.resettingUserId === account.userId
     return `<article class="card">
-      <div class="flex items-start justify-between gap-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
           <h3 class="font-serif text-2xl leading-tight">${esc(boutique.name)}</h3>
           <p class="text-sm text-muted">${boutique.settlementType === 'FIXED_COST' ? 'Harga modal tetap' : `Bagi hasil ${esc(boutique.sharePercent)}%`}${boutique.phone ? ` · ${esc(boutique.phone)}` : ''}</p>
+          ${boutique.notes ? `<p class="mt-1 text-xs text-muted">${esc(boutique.notes)}</p>` : ''}
           ${boutique.active ? '' : '<p class="mt-2 inline-block rounded-full bg-blush px-2.5 py-0.5 text-xs text-clay">Nonaktif</p>'}
         </div>
-        <button class="btn-ghost shrink-0" type="button" data-toggle="${boutique.id}">${boutique.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        <div class="flex shrink-0 gap-2">
+          <button class="btn-ghost" type="button" data-edit="${boutique.id}">${editing ? 'Tutup' : 'Edit'}</button>
+          <button class="btn-ghost" type="button" data-toggle="${boutique.id}">${boutique.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        </div>
       </div>
+      ${editing ? editForm(boutique) : ''}
       ${account
-        ? `<p class="mt-3 text-sm text-muted">Akun <span class="text-ink">${esc(account.username)}</span>${account.active ? '' : ' (nonaktif)'}</p>`
+        ? `<div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-sm">
+            <p class="text-muted">Akun <span class="text-ink">${esc(account.username)}</span>${account.active ? '' : ' (nonaktif)'}</p>
+            <button class="link text-xs" type="button" data-reset-user="${account.userId}">${resetting ? 'Batal reset' : 'Reset sandi'}</button>
+          </div>
+          ${resetting ? `<form class="mt-2 flex flex-wrap gap-2" data-form="reset" data-id="${account.userId}">
+            <input class="field flex-1" name="password" type="password" placeholder="Kata sandi baru (min. 8 karakter)" minlength="8" required />
+            <button class="btn" type="submit">Simpan sandi</button>
+          </form>` : ''}`
         : state.accountFor === boutique.id
           ? `<form class="mt-4 grid gap-2 border-t border-line pt-4 md:grid-cols-4" data-form="account" data-id="${boutique.id}">
               <input class="field" name="name" placeholder="Nama akun" required />
@@ -101,6 +133,23 @@ export function mountBoutiques(root) {
             </form>`
           : `<button class="link mt-3 text-sm" type="button" data-open-account="${boutique.id}">+ Buat akun login butik</button>`}
     </article>`
+  }
+
+  function editForm(boutique) {
+    return `<form class="mt-4 grid gap-2 border-t border-line pt-4 md:grid-cols-2" data-form="edit" data-id="${boutique.id}">
+      <input class="field" name="name" value="${esc(boutique.name)}" placeholder="Nama butik" required />
+      <input class="field" name="phone" value="${esc(boutique.phone || '')}" placeholder="Telepon" />
+      <select class="field" name="settlementType">
+        <option value="FIXED_COST" ${state.editType === 'FIXED_COST' ? 'selected' : ''}>Harga modal tetap</option>
+        <option value="REVENUE_SPLIT" ${state.editType === 'REVENUE_SPLIT' ? 'selected' : ''}>Bagi hasil</option>
+      </select>
+      ${state.editType === 'REVENUE_SPLIT' ? `<input class="field" name="sharePercent" inputmode="decimal" value="${esc(boutique.sharePercent ?? '')}" placeholder="Persen untuk butik" required />` : ''}
+      <input class="field md:col-span-2" name="notes" value="${esc(boutique.notes || '')}" placeholder="Catatan" />
+      <div class="flex gap-2 md:col-span-2">
+        <button class="btn" type="submit">Simpan perubahan</button>
+        <button class="btn-ghost" type="button" data-cancel-edit>Batal</button>
+      </div>
+    </form>`
   }
 
   async function onSubmit(event) {
@@ -126,6 +175,30 @@ export function mountBoutiques(root) {
         renderForm()
         state.toast = 'Butik tersimpan.'
       }
+      if (form.dataset.form === 'edit') {
+        const current = list.state.items.find((row) => row.id === form.dataset.id)
+        await api(`/api/boutiques/${form.dataset.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: data.name,
+            phone: data.phone,
+            settlementType: data.settlementType,
+            sharePercent: data.settlementType === 'REVENUE_SPLIT' ? data.sharePercent : null,
+            notes: data.notes,
+            active: current?.active ?? true,
+          }),
+        })
+        state.editingId = ''
+        state.toast = 'Data butik diperbarui.'
+      }
+      if (form.dataset.form === 'reset') {
+        await api(`/api/users/${form.dataset.id}/password`, {
+          method: 'PATCH',
+          body: JSON.stringify({ password: data.password }),
+        })
+        state.resettingUserId = ''
+        state.toast = 'Kata sandi akun butik diperbarui.'
+      }
       if (form.dataset.form === 'account') {
         await api(`/api/boutiques/${form.dataset.id}/users`, {
           method: 'POST',
@@ -142,6 +215,25 @@ export function mountBoutiques(root) {
   }
 
   async function onClick(event) {
+    const edit = event.target.closest('[data-edit]')
+    if (edit) {
+      const id = edit.dataset.edit
+      state.editingId = state.editingId === id ? '' : id
+      state.editType = list.state.items.find((row) => row.id === id)?.settlementType || 'FIXED_COST'
+      renderList()
+      return
+    }
+    if (event.target.closest('[data-cancel-edit]')) {
+      state.editingId = ''
+      renderList()
+      return
+    }
+    const reset = event.target.closest('[data-reset-user]')
+    if (reset) {
+      state.resettingUserId = state.resettingUserId === reset.dataset.resetUser ? '' : reset.dataset.resetUser
+      renderList()
+      return
+    }
     const open = event.target.closest('[data-open-account]')
     if (open) {
       state.accountFor = open.dataset.openAccount

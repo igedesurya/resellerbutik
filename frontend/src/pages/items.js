@@ -1,6 +1,6 @@
 import { api, session } from '../api'
 import { bindList, createList, emptyState, pager, searchBox } from '../list'
-import { amountValue, esc, plainAmount, rupiah, statusLabel } from '../format'
+import { amountValue, esc, plainAmount, rupiah, statusLabel, waktu } from '../format'
 import { guard } from '../form'
 import { paintPhotos } from '../photos'
 
@@ -12,14 +12,25 @@ const FILTERS = [
   { id: 'DAMAGED', label: 'Rusak' },
 ]
 
+const CONFIRM_TEXT = {
+  return: 'Yakin kembalikan barang ini ke butik tanpa transaksi?',
+  'cancel-stock': 'Yakin batalkan penjualan dan kembalikan ke rak?',
+  'cancel-return': 'Yakin batalkan penjualan dan kembalikan ke butik?',
+}
+
 export function mountItems(root) {
   const staff = session.user?.role !== 'BOUTIQUE'
   const state = {
     boutiques: [],
     status: staff ? 'IN_STOCK' : '',
+    boutiqueId: '',
     selectedId: '',
     adding: false,
     more: false,
+    confirmAction: '',
+    confirmDamage: false,
+    damageFile: null,
+    damagePreview: '',
     error: '',
     toast: '',
     busy: false,
@@ -28,9 +39,12 @@ export function mountItems(root) {
   }
   const list = createList({
     path: '/api/items',
-    params: () => ({ status: state.status }),
+    params: () => ({ status: state.status, boutiqueId: state.boutiqueId }),
     onChange: () => {
-      if (state.selectedId && !list.state.items.some((item) => item.id === state.selectedId)) state.selectedId = ''
+      if (state.selectedId && !list.state.items.some((item) => item.id === state.selectedId)) {
+        state.selectedId = ''
+        resetDetail()
+      }
       render({ overlay: !state.adding })
     },
   })
@@ -45,7 +59,10 @@ export function mountItems(root) {
       ${staff ? '<button class="btn" type="button" data-add><span aria-hidden="true" class="text-lg leading-none">+</span> Tambah</button>' : ''}
     </div>
     <div data-filters class="-mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0"></div>
-    ${searchBox(list, { placeholder: 'Cari nama barang atau butik…', className: 'mt-3' })}
+    <div class="mt-3 grid gap-2 ${staff ? 'sm:grid-cols-[1fr_220px]' : ''}">
+      ${searchBox(list, { placeholder: 'Cari nama barang atau butik…' })}
+      ${staff ? '<select class="field" data-boutique-filter aria-label="Filter butik"><option value="">Semua butik</option></select>' : ''}
+    </div>
     <div data-msgs></div>
     <div data-list-anchor class="mt-5 scroll-mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
       <div data-results></div>
@@ -62,7 +79,14 @@ export function mountItems(root) {
 
   async function load() {
     try {
-      if (staff && state.boutiques.length === 0) state.boutiques = await api('/api/boutiques/options')
+      if (staff && state.boutiques.length === 0) {
+        state.boutiques = await api('/api/boutiques/options')
+        const filter = root.querySelector('[data-boutique-filter]')
+        if (filter) {
+          filter.innerHTML = `<option value="">Semua butik</option>${state.boutiques
+            .map((row) => `<option value="${row.id}">${esc(row.name)}</option>`).join('')}`
+        }
+      }
       state.error = ''
     } catch (err) {
       state.error = err.message
@@ -141,8 +165,8 @@ export function mountItems(root) {
   function panel(item) {
     return `<article class="card lg:p-5">
       <div class="flex items-start justify-between gap-3">
-        <div>
-          <p class="eyebrow">${statusLabel[item.status]}</p>
+        <div class="min-w-0">
+          <p class="eyebrow">${statusLabel[item.status]}${item.receivedAt ? ` · <span class="normal-case tracking-normal">masuk ${esc(waktu(item.receivedAt))}</span>` : ''}</p>
           <h2 class="mt-1 font-serif text-3xl leading-none">${esc(item.name)}</h2>
           <p class="mt-1 text-sm text-muted">${esc(item.boutiqueName)}</p>
         </div>
@@ -157,14 +181,27 @@ export function mountItems(root) {
         ${item.soldPrice ? `<div class="flex justify-between py-2"><dt class="text-muted">Laku</dt><dd class="tabular-nums font-medium text-rose-deep">${rupiah(item.soldPrice)}</dd></div>
         <div class="flex justify-between py-2"><dt class="text-muted">Hak butik</dt><dd class="tabular-nums">${rupiah(item.boutiqueShare)}</dd></div>` : ''}
       </dl>
+      ${item.note ? `<p class="mt-3 rounded-[1rem] bg-blush/50 px-3.5 py-2.5 text-sm leading-relaxed text-ink/80">${esc(item.note)}</p>` : ''}
       ${staff && item.status === 'IN_STOCK' ? sellBox(item) : ''}
       ${staff && item.status === 'SOLD' ? `
         <div class="mt-4 grid gap-2">
-          <button class="btn-ghost" type="button" data-action="cancel-stock">Batal jual, kembali ke rak</button>
-          <button class="btn-ghost" type="button" data-action="cancel-return">Batal jual, kembalikan ke butik</button>
+          ${state.confirmAction === 'cancel-stock' || state.confirmAction === 'cancel-return'
+            ? confirmBox(state.confirmAction)
+            : `<button class="btn-ghost" type="button" data-action="cancel-stock">Batal jual, kembali ke rak</button>
+          <button class="btn-ghost" type="button" data-action="cancel-return">Batal jual, kembalikan ke butik</button>`}
         </div>` : ''}
       ${staff ? photoButton(item) : ''}
     </article>`
+  }
+
+  function confirmBox(action) {
+    return `<div class="rounded-[1.2rem] border border-petal bg-blush/60 p-3.5 text-sm">
+      <p class="font-medium">${CONFIRM_TEXT[action]}</p>
+      <div class="mt-3 flex gap-2">
+        <button class="btn flex-1" type="button" data-confirm-action="${action}" ${state.busy ? 'disabled' : ''}>Ya, lanjutkan</button>
+        <button class="btn-ghost flex-1" type="button" data-cancel-confirm>Batal</button>
+      </div>
+    </div>`
   }
 
   function sellBox(item) {
@@ -176,15 +213,28 @@ export function mountItems(root) {
     </form>
     <button class="link mt-4 text-sm" type="button" data-more>${state.more ? 'Sembunyikan' : 'Kembalikan atau rusak'}</button>
     ${state.more ? `<div class="mt-3 grid gap-3">
-      <button class="btn-ghost" type="button" data-action="return">Kembalikan ke butik, tanpa uang</button>
+      ${state.confirmAction === 'return' ? confirmBox('return') : '<button class="btn-ghost" type="button" data-action="return">Kembalikan ke butik, tanpa uang</button>'}
       <form data-form="damage" class="rounded-[1.2rem] border border-line bg-blush/40 p-3.5">
         <p class="text-sm font-medium">Rusak, ganti ke butik</p>
         <input class="field mt-2" name="amount" inputmode="numeric" data-money placeholder="Nominal ganti" value="${plainAmount(item.costPrice)}" />
         <input class="field mt-2" name="note" placeholder="Catatan" />
-        <label class="btn-ghost mt-2 w-full">Foto kerusakan
-          <input class="hidden" name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
+        <label class="btn-ghost mt-2 w-full">${state.damageFile ? 'Ganti foto kerusakan' : 'Foto kerusakan'}
+          <input class="hidden" data-damage-file type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
         </label>
-        <button class="btn mt-3 w-full" type="submit">Tandai rusak</button>
+        ${state.damagePreview ? `<div class="mt-2 flex items-center gap-2.5 rounded-[1rem] bg-card p-2">
+          <img src="${state.damagePreview}" alt="Foto kerusakan" class="size-12 shrink-0 rounded-lg object-cover" />
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-xs font-medium">${esc(state.damageFile?.name || 'Foto terpilih')}</p>
+            <button class="link text-xs" type="button" data-clear-damage-photo>Hapus foto</button>
+          </div>
+        </div>` : ''}
+        ${state.confirmDamage ? `<div class="mt-3 rounded-[1rem] border border-petal bg-card p-3 text-sm">
+          <p class="font-medium">Yakin tandai barang ini rusak?</p>
+          <div class="mt-2 flex gap-2">
+            <button class="btn flex-1" type="submit">Ya, tandai rusak</button>
+            <button class="btn-ghost flex-1" type="button" data-cancel-damage>Batal</button>
+          </div>
+        </div>` : '<button class="btn mt-3 w-full" type="submit">Tandai rusak</button>'}
       </form>
     </div>` : ''}`
   }
@@ -226,6 +276,9 @@ export function mountItems(root) {
         <label class="mt-3 block text-sm ${needsCost ? '' : 'hidden'}" data-cost>Harga ke butik
           <input class="field mt-1" name="costPrice" inputmode="numeric" data-money ${needsCost ? 'required' : ''} />
         </label>
+        <label class="mt-3 block text-sm">Catatan
+          <textarea class="field mt-1 min-h-[4.5rem] resize-y" name="note" maxlength="500" placeholder="Ukuran, warna, atau kondisi (opsional)"></textarea>
+        </label>
         <button class="btn mt-4 w-full" type="submit" ${state.busy ? 'disabled' : ''}>Simpan ke rak</button>
       </form>
     </div>`
@@ -236,6 +289,7 @@ export function mountItems(root) {
     if (filter) {
       state.status = filter.dataset.filter
       state.selectedId = ''
+      resetDetail()
       state.toast = ''
       await list.reset()
       return
@@ -243,13 +297,14 @@ export function mountItems(root) {
     const cardButton = event.target.closest('[data-item]')
     if (cardButton) {
       state.selectedId = cardButton.dataset.item
-      state.more = false
+      resetDetail()
       state.toast = ''
       render()
       return
     }
     if (event.target.closest('[data-close]')) {
       state.selectedId = ''
+      resetDetail()
       render()
       return
     }
@@ -264,15 +319,55 @@ export function mountItems(root) {
     }
     if (event.target.closest('[data-more]')) {
       state.more = !state.more
+      state.confirmAction = ''
+      state.confirmDamage = false
       render()
       return
     }
+    if (event.target.closest('[data-cancel-confirm]')) {
+      state.confirmAction = ''
+      render()
+      return
+    }
+    if (event.target.closest('[data-cancel-damage]')) {
+      keepDamageDraft(event.target, () => { state.confirmDamage = false })
+      return
+    }
+    if (event.target.closest('[data-clear-damage-photo]')) {
+      keepDamageDraft(event.target, clearDamagePhoto)
+      return
+    }
+    const confirm = event.target.closest('[data-confirm-action]')
+    if (confirm) {
+      await run(confirm.dataset.confirmAction)
+      return
+    }
     const action = event.target.closest('[data-action]')
-    if (action) run(action.dataset.action)
+    if (action) {
+      state.confirmAction = action.dataset.action
+      render()
+    }
   }
 
   function onChange(event) {
-    if (event.target.dataset.file) {
+    if (event.target.matches('[data-boutique-filter]')) {
+      state.boutiqueId = event.target.value
+      state.selectedId = ''
+      resetDetail()
+      list.reset()
+      return
+    }
+    if (event.target.matches('[data-damage-file]')) {
+      const file = event.target.files?.[0]
+      if (!file) return
+      keepDamageDraft(event.target, () => {
+        clearDamagePhoto()
+        state.damageFile = file
+        state.damagePreview = URL.createObjectURL(file)
+      })
+      return
+    }
+    if (event.target.dataset.file !== undefined) {
       const file = event.target.files?.[0]
       if (!file) return
       if (state.preview) URL.revokeObjectURL(state.preview)
@@ -291,7 +386,7 @@ export function mountItems(root) {
       cost?.classList.toggle('hidden', !show)
       if (input) input.required = Boolean(show)
     }
-    if (event.target.dataset.photoInput) replacePhoto(event.target.files?.[0])
+    if (event.target.dataset.photoInput !== undefined) replacePhoto(event.target.files?.[0])
   }
 
   async function onSubmit(event) {
@@ -300,7 +395,10 @@ export function mountItems(root) {
     event.preventDefault()
     await guard(form, async () => {
       if (form.dataset.form === 'sell') await run('sell', amountValue(new FormData(form).get('soldPrice')))
-      if (form.dataset.form === 'damage') await run('damage', form)
+      if (form.dataset.form === 'damage') {
+        if (state.confirmDamage) await run('damage', form)
+        else keepDamageDraft(form, () => { state.confirmDamage = true })
+      }
       if (form.dataset.form === 'add') await createItem(form)
     })
   }
@@ -310,7 +408,8 @@ export function mountItems(root) {
     state.error = ''
     try {
       const body = new FormData(form)
-      if (!body.get('name')) body.delete('name')
+      if (!body.get('name')?.trim()) body.delete('name')
+      if (!body.get('note')?.trim()) body.delete('note')
       body.set('listPrice', amountValue(body.get('listPrice')))
       const cost = amountValue(body.get('costPrice'))
       if (cost) body.set('costPrice', cost)
@@ -345,10 +444,12 @@ export function mountItems(root) {
         })
         state.toast = `${item.name} tercatat laku.`
         state.selectedId = ''
+        resetDetail()
       } else if (action === 'return') {
         await api(`/api/items/${item.id}/return`, { method: 'POST' })
         state.toast = 'Dikembalikan ke butik.'
         state.selectedId = ''
+        resetDetail()
       } else if (action === 'cancel-stock' || action === 'cancel-return') {
         await api(`/api/items/${item.id}/cancel`, {
           method: 'POST',
@@ -356,15 +457,17 @@ export function mountItems(root) {
         })
         state.toast = 'Penjualan dibatalkan.'
         state.selectedId = ''
+        resetDetail()
       } else if (action === 'damage') {
         const data = new FormData(extra)
         const body = new FormData()
         if (amountValue(data.get('amount'))) body.append('amount', amountValue(data.get('amount')))
         if (data.get('note')) body.append('note', data.get('note'))
-        if (data.get('photo') instanceof File && data.get('photo').size) body.append('photo', data.get('photo'))
+        if (state.damageFile) body.append('photo', state.damageFile)
         await api(`/api/items/${item.id}/damage`, { method: 'POST', body })
         state.toast = 'Ditandai rusak.'
         state.selectedId = ''
+        resetDetail()
       }
       state.busy = false
       await list.refresh()
@@ -405,6 +508,31 @@ export function mountItems(root) {
     form.querySelector('[name="boutiqueId"]')?.dispatchEvent(new Event('change', { bubbles: true }))
   }
 
+  /** Re-renders the detail panel while keeping what was typed into the damage form. */
+  function keepDamageDraft(from, change) {
+    const form = from.closest('form')
+    const draft = form ? { amount: form.elements.amount?.value, note: form.elements.note?.value } : {}
+    change()
+    render()
+    root.querySelectorAll('[data-form="damage"]').forEach((target) => {
+      if (draft.amount !== undefined) target.elements.amount.value = draft.amount
+      if (draft.note !== undefined) target.elements.note.value = draft.note
+    })
+  }
+
+  function clearDamagePhoto() {
+    if (state.damagePreview) URL.revokeObjectURL(state.damagePreview)
+    state.damageFile = null
+    state.damagePreview = ''
+  }
+
+  function resetDetail() {
+    state.more = false
+    state.confirmAction = ''
+    state.confirmDamage = false
+    clearDamagePhoto()
+  }
+
   function closeAdd() {
     if (state.preview) URL.revokeObjectURL(state.preview)
     state.adding = false
@@ -417,6 +545,7 @@ export function mountItems(root) {
   return () => {
     unbind()
     if (state.preview) URL.revokeObjectURL(state.preview)
+    clearDamagePhoto()
     root.replaceChildren()
   }
 }

@@ -355,6 +355,41 @@ class ResellerFlowTest {
         assertMoney(debt, "credit", "100000.00");
     }
 
+    @Test
+    void ownerResetsStaffPasswordAndCannotStrandItemsBySwitchingToFixedCost() throws Exception {
+        String token = token(loginResult("owner", "owner123"));
+        JsonNode staffUser = json(post("/api/users")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "name", "Staf Reset", "username", "staf.reset", "password", "awal-12345"))));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/users/" + staffUser.get("id").asText() + "/password")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"baru-12345\"}"))
+                .andExpect(status().isOk());
+        loginResult("staf.reset", "baru-12345");
+
+        String splitId = createBoutique(token, Map.of(
+                "name", "Butik Ganti Cara", "settlementType", "REVENUE_SPLIT", "sharePercent", 60));
+        String itemId = createItem(token, splitId, "100000", null, "Tanpa modal");
+        var toFixed = objectMapper.writeValueAsString(Map.of(
+                "name", "Butik Ganti Cara", "settlementType", "FIXED_COST", "active", true));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/boutiques/" + splitId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toFixed))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/items/" + itemId + "/return").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/boutiques/" + splitId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toFixed))
+                .andExpect(status().isOk());
+    }
+
     private MvcResult loginResult(String username, String password) throws Exception {
         return mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

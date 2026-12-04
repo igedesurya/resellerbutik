@@ -22,4 +22,6 @@ public interface ItemRepository extends JpaRepository<Item, UUID>, JpaSpecificat
     long countByStatus(ItemStatus status);
 
     long countByBoutiqueIdAndStatus(UUID boutiqueId, ItemStatus status);
+
+    boolean existsByBoutiqueIdAndStatusAndCostPriceIsNull(UUID boutiqueId, ItemStatus status);
 }

@@ -46,4 +46,12 @@ public class UserController {
             @AuthenticationPrincipal AuthUser actor) {
         return users.setActive(id, request.active(), actor);
     }
+
+    @PatchMapping("/{id}/password")
+    @PreAuthorize("hasRole('OWNER')")
+    public UserDtos.UserView resetPassword(
+            @PathVariable UUID id,
+            @RequestBody UserDtos.ResetPasswordRequest request) {
+        return users.resetPassword(id, request.password());
+    }
 }

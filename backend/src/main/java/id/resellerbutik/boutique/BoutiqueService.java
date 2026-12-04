@@ -6,9 +6,11 @@ import id.resellerbutik.common.PageResponse;
 import id.resellerbutik.common.Specs;
 import id.resellerbutik.common.Text;
 import id.resellerbutik.domain.Boutique;
+import id.resellerbutik.domain.ItemStatus;
 import id.resellerbutik.domain.SettlementType;
 import id.resellerbutik.domain.UserAccount;
 import id.resellerbutik.repo.BoutiqueRepository;
+import id.resellerbutik.repo.ItemRepository;
 import id.resellerbutik.user.UserDtos;
 import id.resellerbutik.user.UserService;
 import java.math.BigDecimal;
@@ -26,10 +28,12 @@ public class BoutiqueService {
 
     private final BoutiqueRepository boutiques;
     private final UserService users;
+    private final ItemRepository items;
 
-    public BoutiqueService(BoutiqueRepository boutiques, UserService users) {
+    public BoutiqueService(BoutiqueRepository boutiques, UserService users, ItemRepository items) {
         this.boutiques = boutiques;
         this.users = users;
+        this.items = items;
     }
 
     private static final Sort BY_NAME = Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"));
@@ -101,6 +105,13 @@ public class BoutiqueService {
         String notes = Text.blankToNull(request.notes());
         if (notes != null && notes.length() > 500) {
             throw ApiException.bad("Catatan terlalu panjang.");
+        }
+        if (!creating
+                && request.settlementType() == SettlementType.FIXED_COST
+                && boutique.getSettlementType() != SettlementType.FIXED_COST
+                && items.existsByBoutiqueIdAndStatusAndCostPriceIsNull(boutique.getId(), ItemStatus.IN_STOCK)) {
+            // Those items could never be sold: a fixed-cost sale needs the boutique's price per item.
+            throw ApiException.bad("Masih ada barang di rak tanpa harga ke butik. Kembalikan atau jual dulu sebelum ganti ke harga modal tetap.");
         }
         boutique.setName(name);
         boutique.setPhone(phone);

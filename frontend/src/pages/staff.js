@@ -4,7 +4,7 @@ import { guard } from '../form'
 import { bindList, createList, emptyState, pager, searchBox } from '../list'
 
 export function mountStaff(root) {
-  const state = { error: '', toast: '' }
+  const state = { error: '', toast: '', resettingId: '' }
   const list = createList({ path: '/api/users', size: 20, params: () => ({ role: 'STAFF' }), onChange: renderList })
 
   root.innerHTML = `
@@ -56,28 +56,48 @@ export function mountStaff(root) {
           empty: '<p class="text-sm text-muted">Belum ada staf.</p>',
         })}</div>`
       : `<div class="grid gap-3">${items.map((user) => `
-          <article class="card flex items-center justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-3">
-              <span class="monogram shrink-0">${esc(user.name.trim().slice(0, 1).toUpperCase())}</span>
-              <div class="min-w-0">
-                <p class="truncate font-medium">${esc(user.name)}</p>
-                <p class="truncate text-sm text-muted">${esc(user.username)}${user.active ? '' : ' · nonaktif'}</p>
+          <article class="card">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-0 items-center gap-3">
+                <span class="monogram shrink-0">${esc(user.name.trim().slice(0, 1).toUpperCase())}</span>
+                <div class="min-w-0">
+                  <p class="truncate font-medium">${esc(user.name)}</p>
+                  <p class="truncate text-sm text-muted">${esc(user.username)}${user.active ? '' : ' · nonaktif'}</p>
+                </div>
+              </div>
+              <div class="flex shrink-0 gap-2">
+                <button class="btn-ghost" type="button" data-reset="${user.id}">${state.resettingId === user.id ? 'Batal reset' : 'Reset sandi'}</button>
+                <button class="btn-ghost" type="button" data-toggle="${user.id}">${user.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
               </div>
             </div>
-            <button class="btn-ghost shrink-0" type="button" data-toggle="${user.id}">${user.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+            ${state.resettingId === user.id ? `<form class="mt-3 flex flex-wrap gap-2 border-t border-line pt-3" data-form="reset" data-id="${user.id}">
+              <input class="field flex-1" name="password" type="password" placeholder="Kata sandi baru (min. 8 karakter)" minlength="8" required />
+              <button class="btn" type="submit">Simpan sandi</button>
+            </form>` : ''}
           </article>`).join('')}</div>${pager(list, { noun: 'staf' })}`
   }
 
   async function onSubmit(event) {
     event.preventDefault()
+    const form = event.target
     state.error = ''
     state.toast = ''
     try {
+      if (form.dataset.form === 'reset') {
+        await api(`/api/users/${form.dataset.id}/password`, {
+          method: 'PATCH',
+          body: JSON.stringify({ password: new FormData(form).get('password') }),
+        })
+        state.resettingId = ''
+        state.toast = 'Kata sandi staf diperbarui.'
+        renderList()
+        return
+      }
       await api('/api/users', {
         method: 'POST',
-        body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
       })
-      event.target.reset()
+      form.reset()
       state.toast = 'Staf tersimpan.'
       await list.refresh()
     } catch (err) {
@@ -87,6 +107,12 @@ export function mountStaff(root) {
   }
 
   async function onClick(event) {
+    const reset = event.target.closest('[data-reset]')
+    if (reset) {
+      state.resettingId = state.resettingId === reset.dataset.reset ? '' : reset.dataset.reset
+      renderList()
+      return
+    }
     const button = event.target.closest('[data-toggle]')
     if (!button) return
     const user = list.state.items.find((row) => row.id === button.dataset.toggle)

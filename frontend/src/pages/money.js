@@ -1,7 +1,19 @@
 import { api, withQuery } from '../api'
 import { bindList, createList, emptyState, pager, searchBox } from '../list'
-import { amountValue, esc, localDate, monthStart, rupiah, waktu } from '../format'
+import { amountValue, esc, localDate, monthStart, plainAmount, rupiah, waktu } from '../format'
 import { guard } from '../form'
+
+function daysAgo(days) {
+  const date = new Date()
+  date.setDate(date.getDate() - days)
+  return localDate(date)
+}
+
+const PRESETS = [
+  { id: 'today', label: 'Hari ini', from: () => localDate() },
+  { id: '7d', label: '7 hari terakhir', from: () => daysAgo(6) },
+  { id: 'month', label: 'Bulan ini', from: () => monthStart() },
+]
 
 export function mountMoney(root) {
   const state = {
@@ -12,6 +24,8 @@ export function mountMoney(root) {
     error: '',
     toast: '',
     busy: false,
+    expenseFile: null,
+    expensePreview: '',
   }
   const feed = createList({
     path: '/api/finance/transactions',
@@ -34,6 +48,8 @@ export function mountMoney(root) {
     event.preventDefault()
     guard(event.target, () => onSubmit(event))
   })
+  root.addEventListener('click', onClick)
+  root.addEventListener('change', onChange)
   load()
 
   async function load() {
@@ -72,7 +88,10 @@ export function mountMoney(root) {
     root.querySelector('[data-top]').innerHTML = `
       <p class="eyebrow">Kas</p>
       <h1 class="page-title">Uang</h1>
-      <form class="card mt-5 flex flex-wrap items-end gap-2" data-form="range">
+      <div class="mt-5 flex flex-wrap gap-2">
+        ${PRESETS.map((preset) => `<button class="chip" type="button" data-preset="${preset.id}" aria-pressed="${state.to === localDate() && state.from === preset.from()}">${preset.label}</button>`).join('')}
+      </div>
+      <form class="card mt-3 flex flex-wrap items-end gap-2" data-form="range">
         <label class="min-w-36 flex-1 text-sm">Dari<input class="field mt-1" type="date" name="from" value="${state.from}" /></label>
         <label class="min-w-36 flex-1 text-sm">Sampai<input class="field mt-1" type="date" name="to" value="${state.to}" /></label>
         <button class="btn" type="submit">Lihat</button>
@@ -99,9 +118,10 @@ export function mountMoney(root) {
             <input class="field" name="spentOn" type="date" value="${localDate()}" max="${localDate()}" required />
             <input class="field" name="note" placeholder="Catatan" />
           </div>
-          <label class="btn-ghost mt-3">Foto nota
-            <input class="hidden" name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
+          <label class="btn-ghost mt-3"><span data-expense-label>Foto nota</span>
+            <input class="hidden" data-expense-file type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
           </label>
+          <div data-expense-preview></div>
           <button class="btn mt-4" type="submit">Simpan</button>
         </form>
         <form class="card" data-form="pay">
@@ -110,6 +130,7 @@ export function mountMoney(root) {
             <option value="">Pilih butik</option>
             ${state.debts.map((debt) => `<option value="${debt.boutiqueId}">${esc(debt.name)} · hutang ${rupiah(debt.debt)}</option>`).join('')}
           </select>
+          <div data-debt-hint></div>
           <div class="mt-2 grid gap-2 sm:grid-cols-2">
             <input class="field" name="amount" inputmode="numeric" data-money placeholder="Nominal" required />
             <input class="field" name="paidOn" type="date" value="${localDate()}" max="${localDate()}" required />
@@ -119,6 +140,80 @@ export function mountMoney(root) {
         </form>
       </div>
     `
+  }
+
+  function debtOf(id) {
+    return state.debts.find((row) => row.boutiqueId === id) || null
+  }
+
+  function renderDebtHint(form) {
+    const debt = debtOf(form.elements.boutiqueId.value)
+    form.querySelector('[data-debt-hint]').innerHTML = debt
+      ? `<div class="mt-2 flex items-center justify-between gap-2 rounded-[1rem] bg-blush/60 px-3.5 py-2 text-xs">
+          <span class="text-muted">Sisa hutang <strong class="font-medium text-ink">${rupiah(debt.debt)}</strong>${Number(debt.credit) > 0 ? ` · lebih bayar ${rupiah(debt.credit)}` : ''}</span>
+          ${Number(debt.debt) > 0 ? '<button class="link font-medium" type="button" data-fill-debt>Isi lunas</button>' : ''}
+        </div>`
+      : ''
+  }
+
+  function renderExpensePhoto() {
+    root.querySelector('[data-expense-label]').textContent = state.expenseFile ? 'Ganti foto nota' : 'Foto nota'
+    root.querySelector('[data-expense-preview]').innerHTML = state.expensePreview
+      ? `<div class="mt-2 flex items-center gap-2.5 rounded-[1rem] bg-blush/60 p-2">
+          <img src="${state.expensePreview}" alt="Foto nota" class="size-12 shrink-0 rounded-lg object-cover" />
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-xs font-medium">${esc(state.expenseFile?.name || 'Nota terpilih')}</p>
+            <button class="link text-xs" type="button" data-clear-expense-photo>Hapus foto</button>
+          </div>
+        </div>`
+      : ''
+  }
+
+  function clearExpensePhoto() {
+    if (state.expensePreview) URL.revokeObjectURL(state.expensePreview)
+    state.expenseFile = null
+    state.expensePreview = ''
+  }
+
+  async function onClick(event) {
+    const preset = event.target.closest('[data-preset]')
+    if (preset) {
+      state.from = PRESETS.find((row) => row.id === preset.dataset.preset).from()
+      state.to = localDate()
+      await load()
+      return
+    }
+    if (event.target.closest('[data-fill-debt]')) {
+      const form = event.target.closest('form')
+      const debt = debtOf(form.elements.boutiqueId.value)
+      if (debt) {
+        form.elements.amount.value = plainAmount(debt.debt)
+        form.elements.amount.focus()
+      }
+      return
+    }
+    if (event.target.closest('[data-clear-expense-photo]')) {
+      clearExpensePhoto()
+      renderExpensePhoto()
+    }
+  }
+
+  function onChange(event) {
+    const form = event.target.closest('form')
+    if (event.target.name === 'boutiqueId' && form?.dataset.form === 'pay') {
+      renderDebtHint(form)
+      const debt = debtOf(event.target.value)
+      if (debt && Number(debt.debt) > 0 && !form.elements.amount.value) form.elements.amount.value = plainAmount(debt.debt)
+      return
+    }
+    if (event.target.matches('[data-expense-file]')) {
+      const file = event.target.files?.[0]
+      if (!file) return
+      clearExpensePhoto()
+      state.expenseFile = file
+      state.expensePreview = URL.createObjectURL(file)
+      renderExpensePhoto()
+    }
   }
 
   function stat(label, value, dark) {
@@ -146,9 +241,9 @@ export function mountMoney(root) {
         body.append('amount', amountValue(data.get('amount')))
         ;['category', 'spentOn'].forEach((key) => body.append(key, data.get(key)))
         if (data.get('note')) body.append('note', data.get('note'))
-        const photo = data.get('photo')
-        if (photo instanceof File && photo.size) body.append('photo', photo)
+        if (state.expenseFile) body.append('photo', state.expenseFile)
         await api('/api/finance/expenses', { method: 'POST', body })
+        clearExpensePhoto()
         state.toast = 'Pengeluaran tersimpan.'
       }
       if (form.dataset.form === 'pay') {
@@ -170,5 +265,8 @@ export function mountMoney(root) {
     }
   }
 
-  return unbind
+  return () => {
+    unbind()
+    clearExpensePhoto()
+  }
 }
