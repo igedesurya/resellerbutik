@@ -9,17 +9,18 @@ const SAMPLES = [
   { photo: '/landing/blouse.jpg', name: 'Blouse Ruffle Peach', price: 'Rp 175.000' },
 ]
 
-const FEATURES = [
-  { icon: '✿', title: 'Stok titipan', text: 'Foto, harga, dan butik asalnya. Cari barang mana pun dalam satu ketikan.' },
-  { icon: '♡', title: 'Laku sekali ketuk', text: 'Harga sudah terisi. Tekan catat laku, selesai — bahkan dari HP di kasir.' },
-  { icon: '✦', title: 'Hak butik otomatis', text: 'Harga modal atau bagi hasil, terhitung sendiri setiap barang laku.' },
-  { icon: '❀', title: 'Uang yang jelas', text: 'Kas, laba, pengeluaran, dan sisa hutang ke butik dalam satu halaman.' },
+/* Why shop here: written for customers, not about the app. */
+const REASONS = [
+  { icon: '✿', title: 'Stok selalu terbaru', text: 'Yang tampil di katalog masih ada di rak. Barang yang sudah laku langsung hilang.' },
+  { icon: '♡', title: 'Foto asli barang', text: 'Setiap barang difoto sendiri, jadi yang kamu lihat itulah yang kamu dapat.' },
+  { icon: '✦', title: 'Harga jelas', text: 'Harga tertulis di setiap barang. Tidak perlu tanya dulu untuk tahu harganya.' },
+  { icon: '❀', title: 'Tanya cepat', text: 'Tekan Tanya di barang yang kamu suka, pesan WhatsApp sudah terisi.' },
 ]
 
 const STEPS = [
-  ['Titip masuk', 'Foto barang dari butik dan pasang harga jual.'],
-  ['Barang laku', 'Ketuk barangnya, catat laku. Hak butik langsung tercatat.'],
-  ['Bayar butik', 'Lihat sisa hutang tiap butik, bayar, dan semuanya rapi.'],
+  ['Lihat katalog', 'Cari dress, blouse, rok, atau tas yang kamu suka.'],
+  ['Tanya lewat WhatsApp', 'Tekan Tanya di barangnya. Nama dan harga sudah ada di pesan.'],
+  ['Bayar dan terima', 'Kami pastikan stoknya, lalu bantu soal pembayaran dan pengiriman.'],
 ]
 
 const MARQUEE = ['Koleksi baru tiap minggu', 'Stok terbatas, cepat habis', 'Tanya stok lewat WhatsApp', 'Gaya simpel, harga bersahabat', 'Cek katalog hari ini']
@@ -59,7 +60,7 @@ export function mountLogin(root, go) {
   const marquee = MARQUEE.map((text) => `<span>${text}</span><i aria-hidden="true">✦</i>`).join('')
   root.innerHTML = `
     <div class="landing">
-      <p class="landing-bar px-5 py-2.5 text-center">Untuk reseller butik titipan <span class="text-rose">✦</span> catat langsung dari HP</p>
+      <p class="landing-bar px-5 py-2.5 text-center">Koleksi baru tiap minggu <span class="text-rose">✦</span> tanya stok langsung lewat WhatsApp</p>
 
       <header class="border-b border-[#ecebe8]">
         <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 lg:px-10">
@@ -67,8 +68,8 @@ export function mountLogin(root, go) {
           <nav class="landing-nav hidden items-center gap-8 md:flex">
             <a href="/katalog" data-go>Katalog</a>
             <a href="#rak">Baru masuk</a>
-            <a href="#fitur">Fitur</a>
-            <a href="#cara">Cara kerja</a>
+            <a href="#kenapa">Kenapa kami</a>
+            <a href="#cara">Cara belanja</a>
           </nav>
           <div class="flex items-center gap-2">
             <a href="/katalog" data-go class="btn-line md:hidden">Katalog</a>
@@ -78,19 +79,20 @@ export function mountLogin(root, go) {
       </header>
 
       <section class="mx-auto grid max-w-7xl gap-5 px-5 pt-6 pb-14 lg:grid-cols-[1fr_1.1fr_1fr] lg:gap-6 lg:px-10 lg:pt-8 lg:pb-20">
-        ${photoPanel('/landing/hero-left.jpg', 'Perempuan memakai setelan krem', `<span class="landing-kicker">Koleksi titipan</span><span class="mt-0.5 block font-serif text-xl leading-none">Setelan Krem</span>`, 'hidden lg:block lg:min-h-[40rem]')}
+        ${photoPanel('/landing/hero-left.jpg', 'Perempuan memakai setelan krem', `<span class="landing-kicker">Koleksi baru</span><span class="mt-0.5 block font-serif text-xl leading-none">Setelan Krem</span>`, 'hidden lg:block lg:min-h-[40rem]')}
 
         <div id="masuk" class="flex scroll-mt-6 flex-col justify-center lg:px-2">
-          <p class="landing-kicker">Musim ini <b>✦</b> rak lebih rapi</p>
-          <h1 class="landing-title mt-4 text-[3.4rem] sm:text-7xl lg:text-[5.2rem]">Rak rapi,<br><em>hati</em> tenang.</h1>
-          <p class="mt-4 max-w-md text-[1rem] leading-relaxed text-muted">Catat barang titipan, penjualan, dan pembayaran ke butik. Tanpa buku, tanpa hitung manual.</p>
+          <p class="landing-kicker">Koleksi pilihan <b>✦</b> stok terbatas</p>
+          <h1 class="landing-title mt-4 text-[3.4rem] sm:text-7xl lg:text-[5.2rem]">Gaya simpel,<br><em>hati</em> senang.</h1>
+          <p class="mt-4 max-w-md text-[1rem] leading-relaxed text-muted">Dress, blouse, rok, dan tas pilihan. Semua yang tampil masih ada di rak, tinggal pilih dan tanya lewat WhatsApp.</p>
+          <a href="/katalog" data-go class="btn mt-6 self-start">Lihat katalog <span aria-hidden="true">→</span></a>
 
           <form class="login-card mt-7" data-login>
             <div class="flex items-center justify-between gap-3">
-              <h2 class="landing-title text-4xl">Masuk</h2>
+              <h2 class="landing-title text-4xl">Masuk staf</h2>
               ${bow('login-bow')}
             </div>
-            <p class="mt-1.5 text-sm text-muted">Pakai akun yang diberikan pemilik toko.</p>
+            <p class="mt-1.5 text-sm text-muted">Khusus pemilik, staf, dan mitra butik.</p>
             <label class="mt-5 block text-sm font-medium">Nama pengguna
               <input class="field mt-1.5" name="username" autocomplete="username" autocapitalize="none" required />
             </label>
@@ -103,7 +105,7 @@ export function mountLogin(root, go) {
           </form>
         </div>
 
-        ${photoPanel('/landing/hero-right.jpg', 'Perempuan memakai mantel cokelat di trotoar', `<span class="landing-kicker">Baru laku</span><span class="mt-0.5 block font-serif text-xl leading-none">Mantel Camel</span>`, 'hidden lg:block lg:min-h-[40rem]')}
+        ${photoPanel('/landing/hero-right.jpg', 'Perempuan memakai mantel cokelat di trotoar', `<span class="landing-kicker">Favorit minggu ini</span><span class="mt-0.5 block font-serif text-xl leading-none">Mantel Camel</span>`, 'hidden lg:block lg:min-h-[40rem]')}
 
         <div class="grid grid-cols-2 gap-3 lg:hidden">
           ${photoPanel('/landing/hero-left.jpg', 'Perempuan memakai setelan krem', '', 'aspect-[3/4]')}
@@ -132,12 +134,12 @@ export function mountLogin(root, go) {
         </div>
       </section>
 
-      <section id="fitur" class="landing-grey scroll-mt-6">
+      <section id="kenapa" class="landing-grey scroll-mt-6">
         <div class="mx-auto max-w-7xl px-5 py-16 lg:px-10 lg:py-20">
-          <p class="landing-kicker">Fitur</p>
-          <h2 class="landing-title mt-3 max-w-xl text-5xl lg:text-6xl">Semua yang butuh dicatat, <em>tanpa ribet.</em></h2>
+          <p class="landing-kicker">Kenapa belanja di sini</p>
+          <h2 class="landing-title mt-3 max-w-xl text-5xl lg:text-6xl">Belanja tenang, <em>tanpa ragu.</em></h2>
           <div class="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            ${FEATURES.map((feature) => `
+            ${REASONS.map((feature) => `
               <article class="feature">
                 <span class="feature-icon" aria-hidden="true">${feature.icon}</span>
                 <h3 class="mt-2 font-serif text-[1.7rem] leading-none">${feature.title}</h3>
@@ -149,9 +151,9 @@ export function mountLogin(root, go) {
 
       <section id="cara" class="mx-auto max-w-7xl scroll-mt-6 px-5 py-16 lg:px-10 lg:py-20">
         <div class="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
-          ${photoPanel('/landing/store.jpg', 'Butik dengan rak gaun warna netral', '', 'hidden aspect-[4/5] lg:block')}
+          ${photoPanel('/landing/store.jpg', 'Rak gaun warna netral di toko', '', 'hidden aspect-[4/5] lg:block')}
           <div>
-            <p class="landing-kicker">Cara kerja</p>
+            <p class="landing-kicker">Cara belanja</p>
             <h2 class="landing-title mt-3 text-5xl lg:text-6xl">Tiga langkah, <em>beres.</em></h2>
             <div class="mt-8 grid gap-7">
               ${STEPS.map(([title, text], index) => `
@@ -163,7 +165,7 @@ export function mountLogin(root, go) {
                   </div>
                 </div>`).join('')}
             </div>
-            <a href="#masuk" class="btn mt-9">Mulai catat <span aria-hidden="true">→</span></a>
+            <a href="/katalog" data-go class="btn mt-9">Mulai belanja <span aria-hidden="true">→</span></a>
           </div>
         </div>
       </section>
@@ -173,7 +175,7 @@ export function mountLogin(root, go) {
       <footer class="bg-[#161212] text-white/70">
         <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-10 text-sm lg:px-10">
           <span class="text-white">${brandMark()}</span>
-          <div data-social-footer><p>Dicatat dengan rapi, dibayar dengan tenang.</p></div>
+          <div data-social-footer><p>Gaya simpel, stok asli, tanya lewat WhatsApp.</p></div>
           <a href="/katalog" data-go class="text-white/60 hover:text-white">Lihat katalog →</a>
         </div>
       </footer>
